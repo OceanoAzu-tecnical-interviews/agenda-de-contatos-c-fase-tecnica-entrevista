@@ -31,11 +31,11 @@ public sealed class Contact
         ArgumentNullException.ThrowIfNull(phone);
 
         if (string.IsNullOrWhiteSpace(name))
-            throw new InvalidContactException("O nome é obrigatório.");
+            throw new InvalidContactException("name", "O nome é obrigatório.");
 
         var trimmedEmail = email?.Trim() ?? string.Empty;
         if (!IsValidEmail(trimmedEmail))
-            throw new InvalidContactException("E-mail inválido.");
+            throw new InvalidContactException("email", "E-mail inválido.");
 
         return new Contact
         {
