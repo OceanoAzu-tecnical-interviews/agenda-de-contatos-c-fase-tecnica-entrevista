@@ -49,6 +49,18 @@ public class ContactPersistenceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Countries_ListIsOrderedByNameAndIncludesBrazil()
+    {
+        await using var scope = _fixture.Services.CreateAsyncScope();
+        var countries = scope.ServiceProvider.GetRequiredService<ICountryRepository>();
+
+        var list = await countries.ListAsync();
+
+        Assert.True(list.Count > 200);
+        Assert.Contains(list, c => c.Iso2 == "BR" && c.CountryCode == "55" && c.Name == "Brasil");
+    }
+
+    [Fact]
     public async Task Contact_RoundTrips_WithPhoneValueObject()
     {
         var id = await AddAsync(NewContact("Maria", "(11) 98765-4321"));

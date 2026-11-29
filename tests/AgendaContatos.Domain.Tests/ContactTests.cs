@@ -136,4 +136,14 @@ public class ContactTests
         Assert.True(contact.IsRestorable(Now.AddDays(30)));
         Assert.False(contact.IsRestorable(Now.AddDays(30).AddSeconds(1)));
     }
+
+    [Theory]
+    [InlineData("", "maria@email.com", "name")]
+    [InlineData("Maria", "sem-arroba", "email")]
+    public void Create_InvalidData_ReportsWhichFieldFailed(string name, string email, string expectedField)
+    {
+        var ex = Assert.Throws<InvalidContactException>(() => Contact.Create(name, email, DefaultPhone));
+
+        Assert.Equal(expectedField, ex.Field);
+    }
 }
