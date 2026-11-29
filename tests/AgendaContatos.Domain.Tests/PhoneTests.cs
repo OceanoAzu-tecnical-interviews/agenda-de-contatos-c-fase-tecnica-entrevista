@@ -54,9 +54,10 @@ public class PhoneTests
 
     [Theory]
     [InlineData("")]
-    [InlineData("99")]
     [InlineData("abc")]
-    public void Create_UnsupportedCountryCode_IsRejected(string countryCode)
+    [InlineData("0")]
+    [InlineData("1234")]
+    public void Create_MalformedCountryCode_IsRejected(string countryCode)
     {
         Assert.Throws<InvalidPhoneException>(() => Phone.Create(countryCode, "11987654321"));
     }
@@ -93,5 +94,14 @@ public class PhoneTests
         var phone = Phone.Create("351", "912 345 678");
 
         Assert.Equal("351912345678", phone.Normalized);
+    }
+
+    [Fact]
+    public void Create_AnyWellFormedCountryCode_IsAccepted()
+    {
+        // A existencia do DDI na tabela de paises e verificada na Application, nao no dominio.
+        var phone = Phone.Create("49", "1512 3456789");
+
+        Assert.Equal("4915123456789", phone.Normalized);
     }
 }

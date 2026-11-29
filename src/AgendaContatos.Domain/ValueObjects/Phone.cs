@@ -12,10 +12,6 @@ public sealed record Phone
     private const int MinTotalDigits = 8;
     private const int MaxTotalDigits = 15; // limite do E.164
 
-    // Os 10 paises aceitos neste desafio. Para aceitar todos, troque por uma lista maior.
-    private static readonly HashSet<string> SupportedCountryCodes =
-        ["55", "1", "351", "54", "595", "598", "56", "57", "34", "44"];
-
     // DDDs existentes no Brasil (Anatel).
     private static readonly HashSet<string> BrazilianAreaCodes =
     [
@@ -44,9 +40,11 @@ public sealed record Phone
 
     public static Phone Create(string countryCode, string number)
     {
+        // O dominio valida so o formato do DDI (1 a 3 digitos, sem zero a esquerda).
+        // Se o DDI existe de fato e responsabilidade da Application (tabela de paises).
         var country = OnlyDigits(countryCode);
-        if (!SupportedCountryCodes.Contains(country))
-            throw new InvalidPhoneException($"Código de país '{countryCode}' não é suportado.");
+        if (country.Length is < 1 or > 3 || country[0] == '0')
+            throw new InvalidPhoneException($"Código de país '{countryCode}' é inválido.");
 
         var national = OnlyDigits(number);
         if (national.Length == 0)
