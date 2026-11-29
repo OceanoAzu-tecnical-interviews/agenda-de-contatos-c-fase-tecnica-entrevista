@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AgendaContatos.Domain.Tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AgendaContatos.Infrastructure.Tests", "tests\AgendaContatos.Infrastructure.Tests\AgendaContatos.Infrastructure.Tests.csproj", "{D5774D60-2809-476C-888A-55EE55EAE5F5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AgendaContatos.Api.Tests", "tests\AgendaContatos.Api.Tests\AgendaContatos.Api.Tests.csproj", "{85729CF8-0F83-4594-8EDC-7174F827ADF3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -58,6 +60,10 @@ Global
 		{D5774D60-2809-476C-888A-55EE55EAE5F5}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D5774D60-2809-476C-888A-55EE55EAE5F5}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D5774D60-2809-476C-888A-55EE55EAE5F5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{85729CF8-0F83-4594-8EDC-7174F827ADF3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{85729CF8-0F83-4594-8EDC-7174F827ADF3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{85729CF8-0F83-4594-8EDC-7174F827ADF3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{85729CF8-0F83-4594-8EDC-7174F827ADF3}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{D6721BAF-B491-45E6-B542-076F483F0DFE} = {BCAB5ED5-4916-49FC-BA72-E4D71D8102BD}
@@ -67,5 +73,6 @@ Global
 		{998FBEDD-CF0C-41FE-8FE6-1EC086DEC1C8} = {981F58B0-2EF0-407A-9DAB-2028038F19A1}
 		{D73216CE-767D-41BA-B940-7805C97D2350} = {981F58B0-2EF0-407A-9DAB-2028038F19A1}
 		{D5774D60-2809-476C-888A-55EE55EAE5F5} = {981F58B0-2EF0-407A-9DAB-2028038F19A1}
+		{85729CF8-0F83-4594-8EDC-7174F827ADF3} = {981F58B0-2EF0-407A-9DAB-2028038F19A1}
 	EndGlobalSection
 EndGlobal
