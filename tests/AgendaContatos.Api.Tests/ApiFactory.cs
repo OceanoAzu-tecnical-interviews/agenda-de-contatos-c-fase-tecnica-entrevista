@@ -31,6 +31,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM ImportReports"); // as linhas saem em cascata
         await db.Database.ExecuteSqlRawAsync("DELETE FROM Contacts");
     }
 }
