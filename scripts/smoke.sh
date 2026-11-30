@@ -50,6 +50,24 @@ check "telefone liberado apos exclusao (201)" "201" \
 
 check "restaurar com telefone ocupado e recusado (409)" "409" "$(code -X POST "$API/api/contacts/$ID/restore")"
 
+# Importacao CSV: uma linha boa, uma com e-mail invalido e a repeticao do arquivo inteiro.
+S2=$(date +%s | tail -c 5)
+CSV="nome,email,ddi,telefone
+Marta,marta@email.com,55,1198${S2}111
+Paulo,paulo-sem-arroba,55,1197${S2}222"
+import() { printf '%s' "$CSV" > /tmp/smoke.csv; curl -s -w "\n%{http_code}" -F "file=@/tmp/smoke.csv" "$API/api/contacts/import"; }
+
+R=$(import)
+check "importa CSV (200)" "200" "$(echo "$R" | tail -n1)"
+echo "$R" | head -n1 | grep -q '"imported":1' && ok "1 linha importada" || fail "1 linha importada" "imported=1" "$(echo "$R" | head -n1)"
+echo "$R" | head -n1 | grep -q '"invalid":1' && ok "1 linha invalida reportada" || fail "1 linha invalida reportada" "invalid=1" "ausente"
+REPORT=$(echo "$R" | head -n1 | sed -n 's/.*"reportId":"\([^"]*\)".*/\1/p')
+check "relatorio consultavel (200)" "200" "$(code "$API/api/imports/$REPORT")"
+
+R=$(import)
+echo "$R" | head -n1 | grep -q '"ignored":1' && ok "reimportar ignora o que ja existe" || fail "reimportar ignora o que ja existe" "ignored=1" "$(echo "$R" | head -n1)"
+check "descarta o relatorio (204)" "204" "$(code -X DELETE "$API/api/imports/$REPORT")"
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "SMOKE TEST: TUDO OK"; exit 0; fi
 echo "SMOKE TEST: $FAILS verificacao(oes) falharam"; exit 1

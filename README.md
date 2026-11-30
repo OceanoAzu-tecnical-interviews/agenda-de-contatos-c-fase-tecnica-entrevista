@@ -54,6 +54,10 @@ A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP ne
 | `POST /api/contacts` | Cria contato | 201, 400, 409 |
 | `DELETE /api/contacts/{id}` | Exclusão lógica | 204, 404 |
 | `POST /api/contacts/{id}/restore` | Restaura (corpo opcional com telefone novo) | 200, 404, 409, 422 |
+| `POST /api/contacts/import` | Importa CSV (multipart, campo `file`, até 2 MB e 5.000 linhas) | 200, 400, 413 |
+| `GET /api/imports/{id}` | Relatório de erros da importação, com dicas por campo | 200, 404 |
+| `PUT /api/imports/{id}/issues/{issueId}` | Corrige a linha inteira e a transforma em contato | 200, 400, 404, 409, 422 |
+| `DELETE /api/imports/{id}` | Descarta o relatório | 204, 404 |
 
 Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o campo do formulário:
 
@@ -67,6 +71,18 @@ Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o camp
 | Telefone já cadastrado (criação ou restauração) | 409 + `field: phone` |
 | Contato não encontrado | 404 |
 | Restaurar fora da janela de 30 dias | 422 |
+| CSV sem as colunas obrigatórias, vazio ou com aspas abertas | 400 (+ `line`) |
+| Arquivo acima de 2 MB | 413 |
+| Relatório ou linha inexistente, ou relatório com mais de 30 dias | 404 |
+| Corrigir uma linha que já foi resolvida | 422 |
+
+### Importação CSV
+
+Colunas obrigatórias: `nome, email, ddi, telefone` (qualquer ordem, `,` ou `;`, UTF-8 com ou sem BOM). Cada linha é validada pelas mesmas regras do cadastro, e **uma linha ruim nunca derruba as outras**.
+
+A resposta traz as contagens e **só as linhas com problema**, cada uma com um status: `Invalid` (regra violada), `Conflict` (telefone já cadastrado com outros dados) ou `Ignored` (contato idêntico já existe; reimportar o mesmo arquivo não gera erro). Se sobrou algo para corrigir (`Invalid` ou `Conflict`), vem um `reportId`.
+
+O relatório guarda os valores originais de cada linha, para a tela de correção. Como são dados pessoais de quem **não** virou contato, ele vale **30 dias** (depois disso é como se não existisse), cada linha corrigida perde os dados pessoais e o relatório pode ser descartado a qualquer momento. Corrigir cria o contato e resolve a linha na mesma transação.
 
 ## Como executar
 
