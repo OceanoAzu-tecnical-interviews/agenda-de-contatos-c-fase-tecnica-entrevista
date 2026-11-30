@@ -1,6 +1,8 @@
 # Agenda de Contatos — Desafio Técnico
 
-Este repositório contém o desenvolvimento de uma aplicação full-stack para gerenciamento de contatos.
+Aplicação de agenda de contatos em **C# com .NET 8** (backend) e **Vue 3 com PrimeVue** (frontend), desenvolvida como desafio técnico.
+
+> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). Faltam a importação CSV, o expurgo, o frontend e o Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
 
 ## Enunciado do exercício
 
@@ -15,17 +17,130 @@ A aplicação deverá permitir o cadastro e a administração de contatos, conte
 - Permitir a restauração de um contato excluído durante uma janela de até 30 dias;
 - Remover definitivamente, por expurgo, os contatos cuja janela de restauração tenha expirado, considerando os princípios aplicáveis da LGPD.
 
-## Tecnologias previstas
+## Como a solução foi pensada
 
-- Backend: C# e .NET 8;
-- Frontend: Vue 3 e PrimeVue;
-- Persistência: SQL Server (decisão registrada na seção de suposições).
+O núcleo do problema são **regras de negócio sobre o telefone e sobre o ciclo de vida do contato**. Por isso o projeto separa o que é regra do que é infraestrutura:
+
+- **Telefone** é um *value object* imutável. Ele só existe válido: a normalização (remover máscara, validar DDI, DDD e 9º dígito) acontece na criação. Dois telefones com máscaras diferentes mas o mesmo número são iguais.
+- **Identidade do telefone = DDI + número nacional** (E.164 sem `+`). O mesmo número nacional pode existir em países diferentes, então o DDI faz parte da identidade.
+- **Unicidade em duas camadas.** O serviço verifica antes e devolve uma mensagem amigável. O **índice único filtrado** do SQL Server (`WHERE DeletedAt IS NULL`) é a garantia final: sob concorrência, duas requisições podem passar na verificação, e só o banco barra a segunda. Um contato excluído libera o número.
+- **Exclusão lógica com janela de 30 dias.** `DeletedAt` nulo significa ativo. O domínio nunca lê o relógio: recebe `now` por parâmetro, o que torna as regras de 30 dias determinísticas e testáveis. A janela é inclusiva no 30º dia; o expurgo só vale depois dela.
+- **Restauração com conflito.** Se, enquanto o contato estava excluído, outro contato ativo ocupou o número, a restauração exige informar um telefone novo (HTTP 409 com mensagem para o formulário).
+- **O front nunca é a autoridade.** O formulário valida a forma (Zod) para dar resposta imediata; a API valida de novo e devolve o campo que falhou.
+
+## Arquitetura
+
+```text
+Api  ─────────►  Application  ─────────►  Domain
+ │                    ▲
+ └──► Infrastructure ─┘
+```
+
+| Camada | Responsabilidade | Contém |
+|---|---|---|
+| `Domain` | Regras de negócio puras, sem dependência de framework | `Contact`, `Phone`, exceções de domínio |
+| `Application` | Casos de uso e contratos | `ContactService`, `IContactRepository`, `ICountryRepository`, DTOs |
+| `Infrastructure` | Persistência | EF Core, SQL Server, índice único filtrado, migrations, seed de países |
+| `Api` | Entrada HTTP | Minimal APIs, tradução de erros para `ProblemDetails` |
+
+A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP nem framework, o que permite testar a regra do telefone sem subir nada.
+
+## API
+
+| Rota | O que faz | Respostas |
+|---|---|---|
+| `GET /api/countries` | Países e DDIs válidos (alimenta o seletor do front) | 200 |
+| `GET /api/contacts` | Lista contatos ativos | 200 |
+| `POST /api/contacts` | Cria contato | 201, 400, 409 |
+| `DELETE /api/contacts/{id}` | Exclusão lógica | 204, 404 |
+| `POST /api/contacts/{id}/restore` | Restaura (corpo opcional com telefone novo) | 200, 404, 409, 422 |
+
+Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o campo do formulário:
+
+```json
+{ "status": 409, "title": "Telefone já cadastrado", "detail": "Número de telefone já cadastrado. Corrija e tente novamente.", "field": "phone" }
+```
+
+| Situação | HTTP |
+|---|---|
+| Nome, e-mail ou telefone inválido; DDI inexistente | 400 + `field` |
+| Telefone já cadastrado (criação ou restauração) | 409 + `field: phone` |
+| Contato não encontrado | 404 |
+| Restaurar fora da janela de 30 dias | 422 |
+
+## Como executar
+
+### Pré-requisitos
+
+- .NET SDK 8 (a versão é fixada em `global.json`)
+- Docker em execução (SQL Server e testes de integração)
+
+### Rodar a API em desenvolvimento
+
+1. Suba um SQL Server local (a senha abaixo é **somente para desenvolvimento** e é a mesma de `appsettings.Development.json`):
+
+```bash
+docker run -d --name agenda-sql -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Dev_Only_Passw0rd!' \
+  -p 1433:1433 mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04
+```
+
+2. Inicie a API. Em `Development` ela aplica as migrations sozinha:
+
+```bash
+dotnet run --project src/AgendaContatos.Api
+```
+
+3. Abra o Swagger (porta em `launchSettings.json`, por padrão `http://localhost:5037/swagger`).
+
+> O Docker Compose com API, frontend e SQL Server ainda não existe; está nos próximos passos.
+
+### Rodar os testes
+
+```bash
+dotnet test
+```
+
+Os testes de integração e de API sobem um **SQL Server real em container** (Testcontainers), por isso precisam do Docker. O índice único filtrado se comporta diferente em SQLite ou em banco em memória, então testar contra o banco real é o que prova a regra.
+
+| Projeto de teste | Quantidade | O que prova |
+|---|---|---|
+| `Domain.Tests` | 41 | Normalização do telefone, DDD, 9º dígito, soft delete, janela de 30 dias |
+| `Application.Tests` | 12 | Unicidade, restauração com conflito, relógio injetado (repositórios falsos) |
+| `Infrastructure.Tests` | 9 | Índice único filtrado, restauração bloqueada pelo banco, corrida de 5 criações simultâneas |
+| `Api.Tests` | 10 | Ponta a ponta: códigos HTTP, `field` no erro, prazo expirado |
+
+### Integração contínua
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `developer` e `main`: restore, verificação de formatação (`dotnet format`), build em Release e todos os testes, inclusive os de integração.
+
+## Tecnologias
+
+- Backend: C# e .NET 8, Minimal APIs, EF Core 8
+- Persistência: SQL Server (banco único)
+- Frontend: Vue 3 e PrimeVue, com Zod para validação de formulário *(pendente)*
+- Testes: xUnit e Testcontainers
+
+### Bibliotecas e por que foram usadas
+
+| Lib | Onde | Por quê |
+|---|---|---|
+| `Microsoft.EntityFrameworkCore.SqlServer` | Infrastructure | Provider do SQL Server |
+| `Microsoft.EntityFrameworkCore.Design` e `dotnet-ef` | Infrastructure | Geração de migrations (versão do CLI fixada em `.config/dotnet-tools.json`) |
+| `Swashbuckle.AspNetCore` | Api | Swagger para explorar os endpoints em desenvolvimento |
+| `xunit` | Testes | Testes unitários e de integração |
+| `Microsoft.AspNetCore.Mvc.Testing` | Api.Tests | Sobe a API inteira nos testes de ponta a ponta |
+| `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
+| `Zod` | Frontend *(pendente)* | Validação do formulário no navegador |
+
+**Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio, previsto), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
 
 ## Organização do trabalho
 
 - `developer`: branch de integração, desenvolvimento e testes;
 - `main`: branch destinada apenas a versões testadas e validadas;
-- branches de tarefa: serão abertas a partir de `developer` e integradas por pull request.
+- branches de tarefa: abertas a partir de `developer` e integradas por pull request, **sempre com base em `developer`** (não empilhar PRs sobre a branch de outro PR);
+- cada regra nova nasce com o teste primeiro: um commit `test:` (falhando) seguido de um commit `feat:` (passando). Os PRs são mergeados com *merge commit* para preservar esse histórico;
+- modelos de issue (bug e tarefa) e de pull request em `.github/`.
 
 ## Rastreabilidade do enunciado
 
@@ -33,15 +148,16 @@ Cada requisito do enunciado aponta para onde ele é atendido. O status é atuali
 
 | Requisito do enunciado | Onde é atendido | Status |
 |---|---|---|
-| Contato com nome, e-mail e telefone | `Contact` (Domain) | Em PR #5 |
-| Normalizar o telefone antes de persistir | `Phone` (Domain) + Zod no formulário | Domain em PR #4; Zod pendente |
-| Sem dois contatos ativos com o mesmo telefone normalizado | `ContactService` (verificação) + índice único filtrado no SQL Server (garantia) | Pendente |
+| Contato com nome, e-mail e telefone | `Contact` (Domain) | Feito |
+| Normalizar o telefone antes de persistir | `Phone` (Domain) + Zod no formulário | Domain feito; Zod pendente |
+| Sem dois contatos ativos com o mesmo telefone normalizado | `ContactService` (verificação) + índice único filtrado no SQL Server (garantia) | Feito |
 | Importar CSV de forma resiliente, informando linhas inválidas | Parser próprio + relatório por linha (Application) | Pendente |
-| Exclusão lógica (soft delete) | `Contact.Delete` (`DeletedAt`) | Em PR #5 |
-| Restaurar em até 30 dias | `Contact.Restore` / `IsRestorable` | Em PR #5 |
-| Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + job de expurgo (hard delete) | Domain em PR #5; job pendente |
-| Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Estrutura em PR #3 |
+| Exclusão lógica (soft delete) | `Contact.Delete` (`DeletedAt`) + `DELETE /api/contacts/{id}` | Feito |
+| Restaurar em até 30 dias | `Contact.Restore` / `IsRestorable` + `POST /api/contacts/{id}/restore` | Feito |
+| Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + job de expurgo (hard delete) | Regra no domínio feita; job pendente |
+| Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Feito |
 | Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Pendente |
+| Execução com Docker Compose | API, frontend e SQL Server | Pendente |
 
 ## Suposições e interpretações
 
@@ -51,7 +167,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 |---|---|---|
 | Identidade do telefone | DDI + número nacional, só dígitos (E.164 sem `+`) | O mesmo número nacional pode existir em países diferentes |
 | Como o usuário informa o telefone | Escolhe o DDI em uma lista de países válidos e digita DDD + número com máscara | Evita assumir o país e esconder erro |
-| Lista de DDIs | Tabela de países/DDIs no banco, exposta pela API | Uma única fonte de verdade para front e back |
+| Lista de DDIs | Tabela de países/DDIs no banco (245 entradas), exposta pela API | Uma única fonte de verdade para front e back |
 | Regras do Brasil (+55) | DDD existente; celular com 9 dígitos após o DDD; fixo com 8 | Telefones brasileiros têm formato conhecido |
 | Outros países | Apenas dígitos e total entre 8 e 15 (limite E.164) | Sem regra por país para manter o escopo pequeno |
 | DDI repetido no número | Rejeitado, não corrigido | Adivinhar a intenção do usuário esconde erro |
@@ -61,3 +177,13 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Persistência | SQL Server, banco único | Índice único filtrado implementa a regra de unicidade; um banco só mantém o projeto simples |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
+
+## Limitações conhecidas
+
+- `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
+- Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
+- O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
+
+## Uso de IA
+
+A IA atuou como copiloto: gerou esqueletos (CI, modelos de issue e PR), código e casos de teste, sempre sobre decisões já tomadas. As decisões de arquitetura e de regra de negócio (identidade do telefone, unicidade em duas camadas, janela inclusiva, restauração com telefone novo, banco único, rejeição de bibliotecas pesadas) foram definidas por quem desenvolveu o projeto, e cada passo foi revisado antes do commit.
