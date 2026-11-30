@@ -28,9 +28,10 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
             throw new CsvFormatException($"O arquivo tem {table.Rows.Count} linhas; o máximo é {MaxRows}.");
 
         var issues = new List<ImportRowIssue>();
+        var rawByLine = new Dictionary<int, ImportRowIssue>(); // valores originais, para a tela de correcao
 
         // 1) Valida cada linha isoladamente (formato). Nada e gravado ainda.
-        var candidates = await BuildCandidatesAsync(table, columns, issues, ct);
+        var candidates = await BuildCandidatesAsync(table, columns, issues, rawByLine, ct);
 
         // 2) Uma unica consulta traz quem ja ocupa os telefones do arquivo.
         var existing = candidates.Count == 0
@@ -44,7 +45,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
         // 4) Grava.
         var imported = await SaveAsync(toImport, issues, ct);
 
-        var ordered = issues.OrderBy(i => i.Line).ToList();
+        var ordered = issues.OrderBy(i => i.Line).Select(i => WithRawValues(i, rawByLine)).ToList();
         return new ImportResult(
             TotalRows: table.Rows.Count,
             Imported: imported,
@@ -76,7 +77,8 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
     }
 
     private async Task<List<(int Line, Contact Contact)>> BuildCandidatesAsync(
-        CsvTable table, Dictionary<string, int> columns, List<ImportRowIssue> issues, CancellationToken ct)
+        CsvTable table, Dictionary<string, int> columns, List<ImportRowIssue> issues,
+        Dictionary<int, ImportRowIssue> rawByLine, CancellationToken ct)
     {
         var candidates = new List<(int Line, Contact Contact)>();
         var countryCache = new Dictionary<string, bool>(); // evita uma consulta por linha para o mesmo DDI
@@ -91,6 +93,10 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
                     $"Esperadas {table.Header.Count} colunas, encontradas {row.Fields.Count}."));
                 continue;
             }
+
+            rawByLine[row.Line] = new ImportRowIssue(row.Line, ImportStatus.Invalid, null, string.Empty,
+                row.Fields[columns["nome"]], row.Fields[columns["email"]],
+                row.Fields[columns["ddi"]], row.Fields[columns["telefone"]]);
 
             try
             {
@@ -113,6 +119,11 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
 
         return candidates;
     }
+
+    private static ImportRowIssue WithRawValues(ImportRowIssue issue, Dictionary<int, ImportRowIssue> rawByLine)
+        => rawByLine.TryGetValue(issue.Line, out var raw)
+            ? issue with { Name = raw.Name, Email = raw.Email, CountryCode = raw.CountryCode, PhoneNumber = raw.PhoneNumber }
+            : issue;
 
     private async Task<bool> CountryExistsAsync(string countryCode, Dictionary<string, bool> cache, CancellationToken ct)
     {
