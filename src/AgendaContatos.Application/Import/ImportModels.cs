@@ -15,8 +15,20 @@ public enum ImportStatus
     Invalid
 }
 
-/// <summary>Uma linha que nao foi importada. <see cref="Line"/> e a linha fisica do arquivo (cabecalho = 1).</summary>
-public sealed record ImportRowIssue(int Line, ImportStatus Status, string? Field, string Message);
+/// <summary>
+/// Uma linha que nao foi importada. <see cref="Line"/> e a linha fisica do arquivo (cabecalho = 1).
+/// Os valores brutos (como vieram, sem normalizar) alimentam a tela de correcao; ficam nulos quando a linha
+/// nem tem as colunas esperadas.
+/// </summary>
+public sealed record ImportRowIssue(
+    int Line,
+    ImportStatus Status,
+    string? Field,
+    string Message,
+    string? Name = null,
+    string? Email = null,
+    string? CountryCode = null,
+    string? PhoneNumber = null);
 
 public sealed record ImportResult(
     int TotalRows,

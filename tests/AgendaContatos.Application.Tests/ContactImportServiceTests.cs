@@ -271,7 +271,7 @@ public class ContactImportServiceTests
             "Outra,outra@email.com,55,(11) 91111-2222"));
 
         var invalid = result.Issues.Single(i => i.Status == ImportStatus.Invalid);
-        Assert.Equal(" Joao ", invalid.Name);
+        Assert.Equal("Joao", invalid.Name); // o parser ja tira os espacos das pontas
         Assert.Equal("joao-sem-arroba", invalid.Email);
         Assert.Equal("55", invalid.CountryCode);
         Assert.Equal("11987654321", invalid.PhoneNumber);

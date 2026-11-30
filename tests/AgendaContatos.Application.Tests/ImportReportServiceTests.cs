@@ -24,6 +24,7 @@ public class ImportReportServiceTests
         _service = new ImportReportService(
             new ContactImportService(_contacts, countries),
             new ContactService(_contacts, countries, _clock),
+            _contacts,
             _reports,
             _clock);
     }
