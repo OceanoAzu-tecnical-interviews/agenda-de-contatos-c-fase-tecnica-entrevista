@@ -184,4 +184,27 @@ public class CsvParserTests
 
         Assert.Equal("Maria 5\" Silva", table.Rows[0].Fields[0]);
     }
+
+    [Fact]
+    public void Parse_RandomInput_OnlyEverThrowsCsvFormatException()
+    {
+        // Entradas aleatorias com semente fixa (reproduzivel) sobre os caracteres que mais atrapalham um parser.
+        var alphabet = new[] { "a", "b", " ", ",", ";", "\"", "\"\"", "\n", "\r", "\r\n", "\t" };
+        var random = new Random(42);
+
+        for (var n = 0; n < 20_000; n++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(0, 40)).Select(_ => alphabet[random.Next(alphabet.Length)]));
+
+            try
+            {
+                var table = CsvParser.Parse(text);
+                Assert.All(table.Rows, row => Assert.True(row.Line >= 1));
+            }
+            catch (CsvFormatException)
+            {
+                // Esperado para arquivo vazio ou aspas mal formadas.
+            }
+        }
+    }
 }

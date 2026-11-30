@@ -167,7 +167,7 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 | `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
 | `Zod` | Frontend *(pendente)* | Validação do formulário no navegador |
 
-**Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio, previsto), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
+**Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio em `Application/Import/CsvParser.cs`), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
 
 ## Organização do trabalho
 
