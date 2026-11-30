@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:          # qualquer base: tambem valida PRs empilhados
+  push:
+    branches: [developer, main]
+
+# Cancela execucoes antigas do mesmo PR/branch quando chega um commit novo.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Le o SDK do global.json: mesma versao no CI e na maquina de quem desenvolve.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      # As migrations sao geradas pelo EF; nao se reformata codigo gerado.
+      - name: Verificar formatacao
+        run: dotnet format AgendaContatos.sln --no-restore --verify-no-changes --exclude src/AgendaContatos.Infrastructure/Persistence/Migrations
+
+      - name: Build
+        run: dotnet build --no-restore -c Release
+
+      # Inclui os testes de integracao: o runner ja tem Docker para o Testcontainers subir o SQL Server.
+      - name: Testes
+        run: dotnet test --no-build -c Release --logger "trx;LogFileName=resultados.trx" --results-directory TestResults
+
+      - name: Publicar resultados dos testes
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: resultados-testes
+          path: TestResults/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 7
