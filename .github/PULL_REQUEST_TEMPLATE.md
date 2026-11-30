@@ -32,4 +32,4 @@
 - [ ] CI (`build-test`) verde
 - [ ] README atualizado quando muda requisito, suposição ou status (rastreabilidade)
 - [ ] Nenhum segredo, senha real ou dado pessoal no código ou nos testes
-- [ ] Base do PR é `developer` (e não a branch de outro PR)
+- [ ] Base do PR é `main` (e não a branch de outro PR)
