@@ -139,8 +139,8 @@ Os testes de integração e de API sobem um **SQL Server real em container** (Te
 | Projeto de teste | Quantidade | O que prova |
 |---|---|---|
 | `Domain.Tests` | 90 | Normalização de telefone, e-mail e nome; DDD, 9º dígito, soft delete, janela de 30 dias |
-| `Application.Tests` | 12 | Unicidade, restauração com conflito, relógio injetado (repositórios falsos) |
-| `Infrastructure.Tests` | 9 | Índice único filtrado, restauração bloqueada pelo banco, corrida de 5 criações simultâneas |
+| `Application.Tests` | 59 | Unicidade, restauração com conflito, relógio injetado, parser CSV e importação com status por linha (repositórios falsos) |
+| `Infrastructure.Tests` | 14 | Índice único filtrado, restauração bloqueada pelo banco, corrida de 5 criações simultâneas, importação com SQL Server real (incluindo 4 importações paralelas do mesmo arquivo) |
 | `Api.Tests` | 10 | Ponta a ponta: códigos HTTP, `field` no erro, prazo expirado |
 
 ### Integração contínua
