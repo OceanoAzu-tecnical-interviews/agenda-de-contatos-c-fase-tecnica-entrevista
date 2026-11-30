@@ -1,4 +1,5 @@
 using AgendaContatos.Domain.Exceptions;
+using AgendaContatos.Domain.Normalization;
 using AgendaContatos.Domain.ValueObjects;
 
 namespace AgendaContatos.Domain.Entities;
@@ -30,18 +31,12 @@ public sealed class Contact
     {
         ArgumentNullException.ThrowIfNull(phone);
 
-        if (string.IsNullOrWhiteSpace(name))
-            throw new InvalidContactException("name", "O nome é obrigatório.");
-
-        var trimmedEmail = email?.Trim() ?? string.Empty;
-        if (!IsValidEmail(trimmedEmail))
-            throw new InvalidContactException("email", "E-mail inválido.");
-
+        // Mesma normalizacao para formulario, API e CSV: tudo passa por aqui.
         return new Contact
         {
             Id = Guid.NewGuid(),
-            Name = name.Trim(),
-            Email = trimmedEmail,
+            Name = NameNormalizer.Normalize(name),
+            Email = EmailNormalizer.Normalize(email),
             Phone = phone
         };
     }
@@ -77,18 +72,4 @@ public sealed class Contact
     /// <summary>Excluido e fora da janela de restauracao: elegivel ao hard delete.</summary>
     public bool IsPurgeable(DateTimeOffset now)
         => DeletedAt is { } deletedAt && now - deletedAt > RestoreWindow;
-
-    // Validacao proposital simples: uma unica "@", partes nao vazias, dominio com ponto, sem espacos.
-    private static bool IsValidEmail(string email)
-    {
-        if (email.Length == 0 || email.Any(char.IsWhiteSpace))
-            return false;
-
-        var parts = email.Split('@');
-        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
-            return false;
-
-        var domain = parts[1];
-        return domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.');
-    }
 }
