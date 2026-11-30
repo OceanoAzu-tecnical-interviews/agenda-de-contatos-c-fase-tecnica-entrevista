@@ -1,6 +1,7 @@
 using AgendaContatos.Application.Contacts;
 using AgendaContatos.Application.Exceptions;
 using AgendaContatos.Domain.Entities;
+using AgendaContatos.Domain.ValueObjects;
 using AgendaContatos.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -22,6 +23,33 @@ internal sealed class ContactRepository(AppDbContext db) : IContactRepository
     public Task<bool> ExistsActiveWithPhoneAsync(string normalizedPhone, CancellationToken ct = default)
         => db.Contacts.AnyAsync(
             c => c.DeletedAt == null && (c.Phone.CountryCode + c.Phone.NationalNumber) == normalizedPhone, ct);
+
+    public async Task<IReadOnlyDictionary<string, Contact>> GetActiveByPhonesAsync(
+        IReadOnlyCollection<Phone> phones, CancellationToken ct = default)
+    {
+        var found = new Dictionary<string, Contact>();
+
+        // Uma consulta por DDI, filtrando pelas MESMAS colunas do indice unico (DDI + numero),
+        // para o SQL Server poder usa-lo em vez de varrer a tabela.
+        foreach (var group in phones.GroupBy(p => p.CountryCode))
+        {
+            var countryCode = group.Key;
+            var numbers = group.Select(p => p.NationalNumber).Distinct().ToList();
+
+            var contacts = await db.Contacts.AsNoTracking()
+                .Where(c => c.DeletedAt == null
+                            && c.Phone.CountryCode == countryCode
+                            && numbers.Contains(c.Phone.NationalNumber))
+                .ToListAsync(ct);
+
+            foreach (var contact in contacts)
+                found[contact.Phone.Normalized] = contact;
+        }
+
+        return found;
+    }
+
+    public void ResetTracking() => db.ChangeTracker.Clear();
 
     public async Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default)
         => await db.Contacts.AsNoTracking().Where(c => c.DeletedAt == null).OrderBy(c => c.Name).ToListAsync(ct);
