@@ -28,11 +28,12 @@ public sealed class SqlServerFixture : IAsyncLifetime
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
     }
 
-    /// <summary>Limpa os contatos entre testes (os paises do seed permanecem).</summary>
+    /// <summary>Limpa contatos e relatorios entre testes (os paises do seed permanecem).</summary>
     public async Task ResetAsync()
     {
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM ImportReports"); // as linhas saem em cascata
         await db.Database.ExecuteSqlRawAsync("DELETE FROM Contacts");
     }
 
