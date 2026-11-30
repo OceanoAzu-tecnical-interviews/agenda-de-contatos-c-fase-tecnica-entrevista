@@ -32,7 +32,8 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
+// Swagger em Development ou quando ligado por configuracao (usado no Docker Compose de demonstracao).
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled"))
 {
     app.UseSwagger();
     app.UseSwaggerUI();
