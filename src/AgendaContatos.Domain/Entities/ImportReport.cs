@@ -1,6 +1,12 @@
+using AgendaContatos.Domain.Exceptions;
+
 namespace AgendaContatos.Domain.Entities;
 
-// Esqueleto: a implementacao vem no proximo commit (TDD).
+/// <summary>
+/// Relatorio de uma importacao CSV que teve erros. So existe quando ha linha para corrigir; guarda dados
+/// pessoais de quem NAO virou contato, por isso tem prazo de vida (<see cref="Retention"/>) e cada linha
+/// resolvida perde os dados pessoais. O dominio nao le o relogio: recebe "now".
+/// </summary>
 public sealed class ImportReport
 {
     /// <summary>Quanto tempo o relatorio (com dados pessoais) fica disponivel.</summary>
@@ -32,11 +38,45 @@ public sealed class ImportReport
     public static ImportReport Create(
         string? fileName, int totalRows, int imported, int ignored,
         IReadOnlyCollection<NewImportIssue> issues, DateTimeOffset now)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(issues);
 
-    public bool IsExpired(DateTimeOffset now) => throw new NotImplementedException();
+        if (issues.Count == 0)
+            throw new InvalidImportOperationException("Só se guarda relatório de importação que tenha linhas com erro.");
+
+        var report = new ImportReport
+        {
+            Id = Guid.NewGuid(),
+            FileName = fileName is { Length: > MaxStoredLength } ? fileName[..MaxStoredLength] : fileName,
+            CreatedAt = now,
+            ExpiresAt = now + Retention,
+            TotalRows = totalRows,
+            Imported = imported,
+            Ignored = ignored
+        };
+
+        report._issues.AddRange(issues.Select(i => ImportIssue.From(i, report.Id)));
+        return report;
+    }
+
+    /// <summary>Inclusivo no ultimo dia, igual a janela de restauracao dos contatos.</summary>
+    public bool IsExpired(DateTimeOffset now) => now > ExpiresAt;
 
     public ImportIssue? FindIssue(Guid issueId) => _issues.FirstOrDefault(i => i.Id == issueId);
 
-    public void ResolveIssue(Guid issueId, Guid contactId, DateTimeOffset now) => throw new NotImplementedException();
+    /// <summary>Marca a linha como corrigida (o contato ja foi criado por quem chama) e conta como importada.</summary>
+    public void ResolveIssue(Guid issueId, Guid contactId, DateTimeOffset now)
+    {
+        if (IsExpired(now))
+            throw new InvalidImportOperationException("O relatório expirou.");
+
+        var issue = FindIssue(issueId)
+                    ?? throw new InvalidImportOperationException("Linha não encontrada neste relatório.");
+
+        if (!issue.IsOpen)
+            throw new InvalidImportOperationException("Esta linha já foi resolvida.");
+
+        issue.Resolve(contactId, now);
+        Imported++;
+    }
 }

@@ -1,3 +1,5 @@
+using AgendaContatos.Domain.Exceptions;
+
 namespace AgendaContatos.Domain.Entities;
 
 public enum ImportIssueStatus
@@ -50,7 +52,39 @@ public sealed class ImportIssue
     {
     }
 
-    internal static ImportIssue From(NewImportIssue source, Guid reportId) => throw new NotImplementedException();
+    internal static ImportIssue From(NewImportIssue source, Guid reportId)
+    {
+        if (source.Status == ImportIssueStatus.Resolved)
+            throw new InvalidImportOperationException("Uma linha nova não pode nascer já resolvida.");
 
-    internal void Resolve(Guid contactId, DateTimeOffset now) => throw new NotImplementedException();
+        return new ImportIssue
+        {
+            Id = Guid.NewGuid(),
+            ReportId = reportId,
+            Line = source.Line,
+            Status = source.Status,
+            Field = Cut(source.Field),
+            Message = Cut(source.Message) ?? string.Empty,
+            RawName = Cut(source.Name),
+            RawEmail = Cut(source.Email),
+            RawCountryCode = Cut(source.CountryCode),
+            RawPhoneNumber = Cut(source.PhoneNumber)
+        };
+    }
+
+    /// <summary>Vira contato: guarda so a referencia e APAGA os dados pessoais que estavam no relatorio.</summary>
+    internal void Resolve(Guid contactId, DateTimeOffset now)
+    {
+        Status = ImportIssueStatus.Resolved;
+        ContactId = contactId;
+        ResolvedAt = now;
+        RawName = null;
+        RawEmail = null;
+        RawCountryCode = null;
+        RawPhoneNumber = null;
+    }
+
+    // O arquivo pode trazer valores gigantes; guardar sem limite seria um jeito barato de encher o banco.
+    private static string? Cut(string? value)
+        => value is { Length: > ImportReport.MaxStoredLength } ? value[..ImportReport.MaxStoredLength] : value;
 }
