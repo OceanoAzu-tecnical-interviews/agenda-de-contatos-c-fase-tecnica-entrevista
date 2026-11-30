@@ -2,7 +2,7 @@
 
 Aplicação de agenda de contatos em **C# com .NET 8** (backend) e **Vue 3 com PrimeVue** (frontend), desenvolvida como desafio técnico.
 
-> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). Faltam a importação CSV, o expurgo, o frontend e o Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
+> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). Faltam a importação CSV, o expurgo e o frontend. O sistema já sobe com um comando via Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
 
 ## Enunciado do exercício
 
@@ -70,12 +70,48 @@ Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o camp
 
 ## Como executar
 
-### Pré-requisitos
+### Subir tudo com Docker (recomendado)
+
+Só precisa do **Docker** (com Compose). Não é preciso instalar .NET nem SQL Server.
+
+```bash
+docker compose up --build
+```
+
+Quando os logs mostrarem a API ouvindo, abra **http://localhost:8080/swagger** para testar os endpoints. O banco é criado, as migrations são aplicadas e os 245 países são carregados sozinhos.
+
+Para **subir e testar numa linha só**, usando o teste de fumaça do próprio projeto (cria contato, recusa duplicado, recusa celular sem o 9, exclui, libera o número e recusa a restauração com telefone ocupado):
+
+```bash
+docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+```
+
+O comando termina com código `0` se tudo passou e diferente de `0` se algo falhou (a saída aponta qual verificação quebrou). O mesmo comando roda no CI.
+
+Para parar e apagar tudo, inclusive o banco:
+
+```bash
+docker compose down -v
+```
+
+| Detalhe | Valor |
+|---|---|
+| API | `http://localhost:8080` (mude com `API_PORT=9090 docker compose up --build`) |
+| Banco | SQL Server 2022 em volume Docker; não é exposto no host por padrão |
+| Senha do banco | `Dev_Only_Passw0rd!`, **só para demonstração**; troque com `MSSQL_SA_PASSWORD` (sem `;`) |
+| Mac com chip Apple | A imagem do SQL Server é `amd64` e roda emulada: o primeiro start é mais lento |
+| Container da API | Imagem multi-stage, roda como usuário sem privilégios |
+
+> O frontend ainda não existe; quando entrar, será mais um serviço neste mesmo Compose.
+
+### Rodar a API sem Compose (desenvolvimento)
+
+#### Pré-requisitos
 
 - .NET SDK 8 (a versão é fixada em `global.json`)
 - Docker em execução (SQL Server e testes de integração)
 
-### Rodar a API em desenvolvimento
+#### Passos
 
 1. Suba um SQL Server local (a senha abaixo é **somente para desenvolvimento** e é a mesma de `appsettings.Development.json`):
 
@@ -91,8 +127,6 @@ dotnet run --project src/AgendaContatos.Api
 ```
 
 3. Abra o Swagger (porta em `launchSettings.json`, por padrão `http://localhost:5037/swagger`).
-
-> O Docker Compose com API, frontend e SQL Server ainda não existe; está nos próximos passos.
 
 ### Rodar os testes
 
@@ -111,14 +145,15 @@ Os testes de integração e de API sobem um **SQL Server real em container** (Te
 
 ### Integração contínua
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `developer` e `main`: restore, verificação de formatação (`dotnet format`), build em Release e todos os testes, inclusive os de integração.
+O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `developer` e `main`, em dois jobs: `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
 
 ## Tecnologias
 
 - Backend: C# e .NET 8, Minimal APIs, EF Core 8
 - Persistência: SQL Server (banco único)
 - Frontend: Vue 3 e PrimeVue, com Zod para validação de formulário *(pendente)*
-- Testes: xUnit e Testcontainers
+- Testes: xUnit e Testcontainers; teste de fumaça com `curl` dentro do Compose
+- Execução: Docker e Docker Compose
 
 ### Bibliotecas e por que foram usadas
 
@@ -157,7 +192,7 @@ Cada requisito do enunciado aponta para onde ele é atendido. O status é atuali
 | Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + job de expurgo (hard delete) | Regra no domínio feita; job pendente |
 | Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Feito |
 | Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Pendente |
-| Execução com Docker Compose | API, frontend e SQL Server | Pendente |
+| Execução com Docker Compose | API e SQL Server com um comando, mais smoke test | Feito; frontend entra quando existir |
 
 ## Suposições e interpretações
 
@@ -181,6 +216,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 ## Limitações conhecidas
 
 - `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
+- No .NET 8, erros de negócio tratados pelo `IExceptionHandler` (ex.: 409) aparecem nos logs como `fail: unhandled exception`, embora a resposta HTTP esteja correta. É ruído de log, não de comportamento; uma melhoria é filtrar essa categoria ou tratar esses casos antes do middleware.
 - Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 
