@@ -260,4 +260,23 @@ public class ContactImportServiceTests
     {
         await Assert.ThrowsAsync<CsvFormatException>(() => _service.ImportAsync(""));
     }
+
+    [Fact]
+    public async Task Import_ProblemRows_CarryTheRawValuesAsTheyCameInTheFile()
+    {
+        _contacts.Items.Add(Existing("Ana", "ana@email.com", "11911112222"));
+
+        var result = await _service.ImportAsync(Csv(
+            " Joao ,joao-sem-arroba,55,11987654321",
+            "Outra,outra@email.com,55,(11) 91111-2222"));
+
+        var invalid = result.Issues.Single(i => i.Status == ImportStatus.Invalid);
+        Assert.Equal(" Joao ", invalid.Name);
+        Assert.Equal("joao-sem-arroba", invalid.Email);
+        Assert.Equal("55", invalid.CountryCode);
+        Assert.Equal("11987654321", invalid.PhoneNumber);
+
+        var conflict = result.Issues.Single(i => i.Status == ImportStatus.Conflict);
+        Assert.Equal("(11) 91111-2222", conflict.PhoneNumber); // como veio, nao normalizado
+    }
 }
