@@ -1,4 +1,5 @@
 using AgendaContatos.Application.Contacts;
+using AgendaContatos.Application.Import;
 using AgendaContatos.Infrastructure.Persistence;
 using AgendaContatos.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();
+        services.AddScoped<IImportReportRepository, ImportReportRepository>();
         return services;
     }
 }

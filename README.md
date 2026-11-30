@@ -214,6 +214,8 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Onde fica a regra | `EmailNormalizer` e `NameNormalizer` no Domain, usados por `Contact.Create` | Formulário, API e CSV passam todos por ali: uma regra só. O Zod do frontend a espelha para resposta imediata; a autoridade é o back |
 | Janela de 30 dias | Inclusiva no 30º dia; expurgo só depois | Fronteira definida e testada |
 | Persistência | SQL Server, banco único | Índice único filtrado implementa a regra de unicidade; um banco só mantém o projeto simples |
+| Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
+| Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
 
@@ -222,6 +224,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 - `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
 - No .NET 8, erros de negócio tratados pelo `IExceptionHandler` (ex.: 409) aparecem nos logs como `fail: unhandled exception`, embora a resposta HTTP esteja correta. É ruído de log, não de comportamento; uma melhoria é filtrar essa categoria ou tratar esses casos antes do middleware.
 - E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
+- Relatórios de importação vencidos já ficam inacessíveis, mas a **exclusão física** depende do job de expurgo, ainda pendente (o método `DeleteExpiredAsync` já existe e é testado).
 - Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 
