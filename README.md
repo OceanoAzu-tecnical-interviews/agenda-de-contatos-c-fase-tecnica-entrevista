@@ -178,6 +178,18 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 
 > A branch `developer` existiu como integração no início do projeto e ficou obsoleta: o fluxo passou a usar apenas `main`, para manter o desafio simples.
 
+### Antes de mergear um PR
+
+O repositório é privado em uma organização no plano gratuito do GitHub, onde **regras de proteção de branch (rulesets) não são aplicadas**: nada impede tecnicamente um merge com o CI vermelho ou com a base defasada. O combinado abaixo faz, por disciplina, o que a regra faria sozinha. Ele existe por um motivo real: os PRs #22 e #23 passaram verdes isoladamente, mas juntos quebraram a `main` por uma colisão de nomes (corrigida no #24).
+
+1. Abra o PR e confira se aparece **"This branch is out-of-date with the base branch"**. Se aparecer, clique em **Update branch**.
+2. Espere o CI rodar de novo, com `build-test` **e** `compose-smoke` verdes.
+3. Mergeie com **Create a merge commit**.
+4. Mergeie **um PR por vez**: depois de cada merge, atualize o próximo antes de seguir.
+5. Depois do merge, confirme que o CI da `main` ficou verde. Se ficar vermelho, a correção tem prioridade sobre qualquer trabalho novo.
+
+> Para aplicar isso automaticamente, o repositório precisaria do plano GitHub Team (ou ser público). Nesse caso a regra seria: exigir pull request, exigir os checks `build-test` e `compose-smoke` e exigir que a branch esteja atualizada antes do merge.
+
 ## Rastreabilidade do enunciado
 
 Cada requisito do enunciado aponta para onde ele é atendido. O status é atualizado a cada PR.

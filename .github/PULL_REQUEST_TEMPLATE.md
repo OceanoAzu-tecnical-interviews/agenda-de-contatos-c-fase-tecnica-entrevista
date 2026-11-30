@@ -29,7 +29,7 @@
 ## Checklist
 - [ ] Testes escritos para a regra nova (preferencialmente antes: commit `test:` e depois `feat:`)
 - [ ] `dotnet test` passa localmente
-- [ ] CI (`build-test`) verde
+- [ ] CI verde (`build-test` e `compose-smoke`) **depois de atualizar a branch com a `main`** (botão *Update branch*)
 - [ ] README atualizado quando muda requisito, suposição ou status (rastreabilidade)
 - [ ] Nenhum segredo, senha real ou dado pessoal no código ou nos testes
 - [ ] Base do PR é `main` (e não a branch de outro PR)
