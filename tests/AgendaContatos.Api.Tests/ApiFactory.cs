@@ -24,6 +24,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", _container.GetConnectionString());
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseSetting("Purge:Enabled", "false"); // os testes chamam o PurgeService quando querem
         builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
     }
 

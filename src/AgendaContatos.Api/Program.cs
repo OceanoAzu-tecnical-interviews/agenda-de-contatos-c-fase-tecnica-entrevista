@@ -2,6 +2,7 @@ using AgendaContatos.Api.Endpoints;
 using AgendaContatos.Api.ErrorHandling;
 using AgendaContatos.Application.Contacts;
 using AgendaContatos.Application.Import;
+using AgendaContatos.Application.Purge;
 using AgendaContatos.Infrastructure;
 using AgendaContatos.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,11 @@ builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<ContactImportService>();
 builder.Services.AddScoped<ImportReportService>();
+builder.Services.AddScoped<PurgeService>();
+
+// Expurgo periodico. Desligavel (os testes de integracao desligam para nao apagar dados no meio de um teste).
+if (builder.Configuration.GetValue("Purge:Enabled", true))
+    builder.Services.AddHostedService<AgendaContatos.Api.PurgeHostedService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddProblemDetails();
