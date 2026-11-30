@@ -145,7 +145,7 @@ Os testes de integração e de API sobem um **SQL Server real em container** (Te
 
 ### Integração contínua
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `developer` e `main`, em dois jobs: `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
+O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `main`, em dois jobs: `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
 
 ## Tecnologias
 

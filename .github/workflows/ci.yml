@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:          # qualquer base: tambem valida PRs empilhados
   push:
-    branches: [developer, main]
+    branches: [main]
 
 # Cancela execucoes antigas do mesmo PR/branch quando chega um commit novo.
 concurrency:
