@@ -16,12 +16,12 @@ public enum ImportStatus
 }
 
 /// <summary>Uma linha que nao foi importada. <see cref="Line"/> e a linha fisica do arquivo (cabecalho = 1).</summary>
-public sealed record ImportIssue(int Line, ImportStatus Status, string? Field, string Message);
+public sealed record ImportRowIssue(int Line, ImportStatus Status, string? Field, string Message);
 
-public sealed record ImportReport(
+public sealed record ImportResult(
     int TotalRows,
     int Imported,
     int Ignored,
     int Conflicts,
     int Invalid,
-    IReadOnlyList<ImportIssue> Issues);
+    IReadOnlyList<ImportRowIssue> Issues);

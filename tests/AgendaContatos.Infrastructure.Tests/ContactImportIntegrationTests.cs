@@ -15,7 +15,7 @@ public class ContactImportIntegrationTests : IAsyncLifetime
     public Task InitializeAsync() => _fixture.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
-    private async Task<ImportReport> ImportAsync(string csv)
+    private async Task<ImportResult> ImportAsync(string csv)
     {
         await using var scope = _fixture.Services.CreateAsyncScope();
         var service = new ContactImportService(
