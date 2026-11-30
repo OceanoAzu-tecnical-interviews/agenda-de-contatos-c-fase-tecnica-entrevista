@@ -1,4 +1,5 @@
 using AgendaContatos.Application.Exceptions;
+using AgendaContatos.Application.Import;
 using AgendaContatos.Domain.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -21,6 +22,9 @@ internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetai
             PhoneAlreadyRegisteredException => (StatusCodes.Status409Conflict, "Telefone já cadastrado", "phone"),
             ContactNotFoundException => (StatusCodes.Status404NotFound, "Contato não encontrado", null),
             InvalidContactOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),
+            ImportReportNotFoundException => (StatusCodes.Status404NotFound, "Relatório de importação não encontrado", null),
+            InvalidImportOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),
+            CsvFormatException => (StatusCodes.Status400BadRequest, "Arquivo CSV inválido", null),
             _ => (0, null, null)
         };
 
@@ -32,6 +36,8 @@ internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetai
         var problem = new ProblemDetails { Status = status, Title = title, Detail = exception.Message };
         if (field is not null)
             problem.Extensions["field"] = field;
+        if (exception is CsvFormatException { Line: { } line })
+            problem.Extensions["line"] = line;
 
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {

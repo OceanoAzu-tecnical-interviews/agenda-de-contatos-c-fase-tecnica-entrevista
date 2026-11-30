@@ -1,6 +1,7 @@
 using AgendaContatos.Api.Endpoints;
 using AgendaContatos.Api.ErrorHandling;
 using AgendaContatos.Application.Contacts;
+using AgendaContatos.Application.Import;
 using AgendaContatos.Infrastructure;
 using AgendaContatos.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,8 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddScoped<ContactService>();
+builder.Services.AddScoped<ContactImportService>();
+builder.Services.AddScoped<ImportReportService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddProblemDetails();
@@ -41,6 +44,7 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger
 
 app.MapContactEndpoints();
 app.MapCountryEndpoints();
+app.MapImportEndpoints();
 
 app.Run();
 
