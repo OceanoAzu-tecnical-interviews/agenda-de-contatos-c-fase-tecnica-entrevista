@@ -10,7 +10,13 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
-        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString));
+        // EnableRetryOnFailure repete a operacao em erros transitorios do SQL Server, em especial o deadlock
+        // (erro 1205). Duas importacoes simultaneas inserem as mesmas chaves do indice unico em ordem
+        // diferente e o banco escolhe uma como vitima. Violacao de indice unico NAO e transitoria: nao
+        // e repetida e segue para o tratamento de conflito.
+        services.AddDbContext<AppDbContext>(o => o.UseSqlServer(
+            connectionString,
+            sql => sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(1), errorNumbersToAdd: null)));
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();
         return services;
