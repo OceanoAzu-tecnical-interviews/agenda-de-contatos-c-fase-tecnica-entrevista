@@ -30,4 +30,4 @@ labels: enhancement
 
 
 ## Plano de entrega
-<!-- Branch a partir de `developer` e passos: testes primeiro (red), implementação (green), PR para `developer`. -->
+<!-- Branch a partir de `main` e passos: testes primeiro (red), implementação (green), PR para `main`. -->

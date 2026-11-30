@@ -171,11 +171,12 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 
 ## Organização do trabalho
 
-- `developer`: branch de integração, desenvolvimento e testes;
-- `main`: branch destinada apenas a versões testadas e validadas;
-- branches de tarefa: abertas a partir de `developer` e integradas por pull request, **sempre com base em `developer`** (não empilhar PRs sobre a branch de outro PR);
+- `main`: branch principal. Só recebe código por pull request, e o CI (`build-test` e `compose-smoke`) precisa estar verde antes do merge;
+- branches de tarefa: abertas a partir de `main`, uma por assunto, com base em `main` (não empilhar PRs sobre a branch de outro PR);
 - cada regra nova nasce com o teste primeiro: um commit `test:` (falhando) seguido de um commit `feat:` (passando). Os PRs são mergeados com *merge commit* para preservar esse histórico;
 - modelos de issue (bug e tarefa) e de pull request em `.github/`.
+
+> A branch `developer` existiu como integração no início do projeto e ficou obsoleta: o fluxo passou a usar apenas `main`, para manter o desafio simples.
 
 ## Rastreabilidade do enunciado
 
