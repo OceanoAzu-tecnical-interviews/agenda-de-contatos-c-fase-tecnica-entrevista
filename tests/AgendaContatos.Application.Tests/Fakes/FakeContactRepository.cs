@@ -43,6 +43,9 @@ public sealed class FakeContactRepository : IContactRepository
         return Task.FromResult(found);
     }
 
+    public Task<int> DeletePurgeableAsync(DateTimeOffset now, CancellationToken ct = default)
+        => Task.FromResult(Items.RemoveAll(c => c.IsPurgeable(now)));
+
     public void ResetTracking() => _pending.Clear();
 
     public Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default)
