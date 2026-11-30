@@ -1,0 +1,68 @@
+# Sobe o sistema completo com UM comando:
+#
+#   docker compose up --build
+#
+# Depois abra http://localhost:8080/swagger
+#
+# Sobe E testa numa linha so (roda o smoke test e termina com o codigo do teste):
+#
+#   docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+#
+# Para parar e apagar tudo, inclusive o banco: docker compose down -v
+#
+# Variaveis opcionais (valores padrao entre parenteses), em um arquivo .env ou no shell:
+#   API_PORT         porta da API no host (8080)
+#   MSSQL_SA_PASSWORD  senha do SQL Server (uma senha de DESENVOLVIMENTO; troque fora da demo).
+#                      Nao use ";" na senha: ela entra na connection string.
+
+name: agenda-contatos
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04
+    # A imagem so existe para amd64; em Mac com chip Apple roda emulada (mais lenta no primeiro start).
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Dev_Only_Passw0rd!}
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    healthcheck:
+      # A API so sobe depois que o banco responde a uma consulta.
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build:
+      context: .
+      dockerfile: src/AgendaContatos.Api/Dockerfile
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Server=sqlserver;Database=AgendaContatos;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Dev_Only_Passw0rd!};TrustServerCertificate=True
+      # Cria/atualiza o schema e carrega os paises na subida (pratico para demo).
+      Database__MigrateOnStartup: "true"
+      # Swagger ligado para o contratante testar sem ferramenta extra.
+      Swagger__Enabled: "true"
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+  # Teste de fumaca: so existe com --profile smoke, entao nao sobe no "docker compose up" normal.
+  smoke:
+    profiles: ["smoke"]
+    image: curlimages/curl:8.11.1
+    depends_on:
+      - api
+    volumes:
+      - ./scripts/smoke.sh:/smoke.sh:ro
+    entrypoint: ["sh", "/smoke.sh"]
+    environment:
+      API_URL: http://api:8080
+
+volumes:
+  sqlserver-data:
