@@ -19,7 +19,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
 
     private static readonly string[] RequiredColumns = ["nome", "email", "ddi", "telefone"];
 
-    public async Task<ImportReport> ImportAsync(string csvText, CancellationToken ct = default)
+    public async Task<ImportResult> ImportAsync(string csvText, CancellationToken ct = default)
     {
         var table = CsvParser.Parse(csvText);
         var columns = MapColumns(table.Header);
@@ -27,7 +27,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
         if (table.Rows.Count > MaxRows)
             throw new CsvFormatException($"O arquivo tem {table.Rows.Count} linhas; o máximo é {MaxRows}.");
 
-        var issues = new List<ImportIssue>();
+        var issues = new List<ImportRowIssue>();
 
         // 1) Valida cada linha isoladamente (formato). Nada e gravado ainda.
         var candidates = await BuildCandidatesAsync(table, columns, issues, ct);
@@ -45,7 +45,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
         var imported = await SaveAsync(toImport, issues, ct);
 
         var ordered = issues.OrderBy(i => i.Line).ToList();
-        return new ImportReport(
+        return new ImportResult(
             TotalRows: table.Rows.Count,
             Imported: imported,
             Ignored: ordered.Count(i => i.Status == ImportStatus.Ignored),
@@ -76,7 +76,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
     }
 
     private async Task<List<(int Line, Contact Contact)>> BuildCandidatesAsync(
-        CsvTable table, Dictionary<string, int> columns, List<ImportIssue> issues, CancellationToken ct)
+        CsvTable table, Dictionary<string, int> columns, List<ImportRowIssue> issues, CancellationToken ct)
     {
         var candidates = new List<(int Line, Contact Contact)>();
         var countryCache = new Dictionary<string, bool>(); // evita uma consulta por linha para o mesmo DDI
@@ -87,7 +87,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
 
             if (row.Fields.Count != table.Header.Count)
             {
-                issues.Add(new ImportIssue(row.Line, ImportStatus.Invalid, null,
+                issues.Add(new ImportRowIssue(row.Line, ImportStatus.Invalid, null,
                     $"Esperadas {table.Header.Count} colunas, encontradas {row.Fields.Count}."));
                 continue;
             }
@@ -103,11 +103,11 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
             }
             catch (InvalidPhoneException ex)
             {
-                issues.Add(new ImportIssue(row.Line, ImportStatus.Invalid, "phone", ex.Message));
+                issues.Add(new ImportRowIssue(row.Line, ImportStatus.Invalid, "phone", ex.Message));
             }
             catch (InvalidContactException ex)
             {
-                issues.Add(new ImportIssue(row.Line, ImportStatus.Invalid, ex.Field, ex.Message));
+                issues.Add(new ImportRowIssue(row.Line, ImportStatus.Invalid, ex.Field, ex.Message));
             }
         }
 
@@ -128,7 +128,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
     private static List<(int Line, Contact Contact)> ClassifyAgainstExisting(
         List<(int Line, Contact Contact)> candidates,
         IReadOnlyDictionary<string, Contact> existing,
-        List<ImportIssue> issues)
+        List<ImportRowIssue> issues)
     {
         var accepted = new Dictionary<string, Contact>(); // quem ja entrou ESTE arquivo
         var toImport = new List<(int Line, Contact Contact)>();
@@ -140,8 +140,8 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
             if (existing.TryGetValue(key, out var owner) || accepted.TryGetValue(key, out owner))
             {
                 issues.Add(IsSameContact(owner, contact)
-                    ? new ImportIssue(line, ImportStatus.Ignored, null, "Contato idêntico já existe; linha ignorada.")
-                    : new ImportIssue(line, ImportStatus.Conflict, "phone", "Telefone já cadastrado."));
+                    ? new ImportRowIssue(line, ImportStatus.Ignored, null, "Contato idêntico já existe; linha ignorada.")
+                    : new ImportRowIssue(line, ImportStatus.Conflict, "phone", "Telefone já cadastrado."));
                 continue;
             }
 
@@ -158,7 +158,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
            && string.Equals(a.Email, b.Email, StringComparison.Ordinal);
 
     private async Task<int> SaveAsync(
-        List<(int Line, Contact Contact)> toImport, List<ImportIssue> issues, CancellationToken ct)
+        List<(int Line, Contact Contact)> toImport, List<ImportRowIssue> issues, CancellationToken ct)
     {
         if (toImport.Count == 0)
             return 0;
@@ -191,7 +191,7 @@ public sealed class ContactImportService(IContactRepository contacts, ICountryRe
             catch (PhoneAlreadyRegisteredException)
             {
                 contacts.ResetTracking();
-                issues.Add(new ImportIssue(line, ImportStatus.Conflict, "phone", "Telefone já cadastrado."));
+                issues.Add(new ImportRowIssue(line, ImportStatus.Conflict, "phone", "Telefone já cadastrado."));
             }
         }
 
