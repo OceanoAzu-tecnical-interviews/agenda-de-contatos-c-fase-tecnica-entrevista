@@ -1,15 +1,29 @@
 using AgendaContatos.Application.Contacts;
+using AgendaContatos.Application.Exceptions;
 using AgendaContatos.Domain.Entities;
+using AgendaContatos.Domain.ValueObjects;
 
 namespace AgendaContatos.Application.Tests.Fakes;
 
+/// <summary>
+/// Repositorio em memoria que imita o EF: AddAsync so "pendura" o contato e o SaveChangesAsync e quem grava.
+/// <see cref="RaceOnPhones"/> simula a corrida: outra requisicao ocupou o telefone depois da verificacao,
+/// entao o indice unico recusa a gravacao.
+/// </summary>
 public sealed class FakeContactRepository : IContactRepository
 {
+    private readonly List<Contact> _pending = [];
+
+    /// <summary>Contatos ja gravados.</summary>
     public List<Contact> Items { get; } = [];
+
+    public HashSet<string> RaceOnPhones { get; } = [];
+
+    public int SaveCalls { get; private set; }
 
     public Task AddAsync(Contact contact, CancellationToken ct = default)
     {
-        Items.Add(contact);
+        _pending.Add(contact);
         return Task.CompletedTask;
     }
 
@@ -19,8 +33,31 @@ public sealed class FakeContactRepository : IContactRepository
     public Task<bool> ExistsActiveWithPhoneAsync(string normalizedPhone, CancellationToken ct = default)
         => Task.FromResult(Items.Any(c => !c.IsDeleted && c.Phone.Normalized == normalizedPhone));
 
+    public Task<IReadOnlyDictionary<string, Contact>> GetActiveByPhonesAsync(
+        IReadOnlyCollection<Phone> phones, CancellationToken ct = default)
+    {
+        var wanted = phones.Select(p => p.Normalized).ToHashSet();
+        IReadOnlyDictionary<string, Contact> found = Items
+            .Where(c => !c.IsDeleted && wanted.Contains(c.Phone.Normalized))
+            .ToDictionary(c => c.Phone.Normalized);
+        return Task.FromResult(found);
+    }
+
+    public void ResetTracking() => _pending.Clear();
+
     public Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<Contact>>(Items.Where(c => !c.IsDeleted).ToList());
 
-    public Task SaveChangesAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public Task SaveChangesAsync(CancellationToken ct = default)
+    {
+        SaveCalls++;
+
+        var clash = _pending.FirstOrDefault(c => RaceOnPhones.Contains(c.Phone.Normalized));
+        if (clash is not null)
+            throw new PhoneAlreadyRegisteredException(clash.Phone.Normalized);
+
+        Items.AddRange(_pending);
+        _pending.Clear();
+        return Task.CompletedTask;
+    }
 }

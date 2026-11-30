@@ -1,4 +1,5 @@
 using AgendaContatos.Domain.Entities;
+using AgendaContatos.Domain.ValueObjects;
 
 namespace AgendaContatos.Application.Contacts;
 
@@ -11,6 +12,19 @@ public interface IContactRepository
 
     /// <summary>Existe contato ATIVO (nao excluido) com este telefone normalizado?</summary>
     Task<bool> ExistsActiveWithPhoneAsync(string normalizedPhone, CancellationToken ct = default);
+
+    /// <summary>
+    /// Busca de uma vez os contatos ATIVOS que ocupam qualquer um dos telefones informados (usada na importacao,
+    /// em vez de uma consulta por linha). A chave do resultado e <see cref="Phone.Normalized"/>.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, Contact>> GetActiveByPhonesAsync(
+        IReadOnlyCollection<Phone> phones, CancellationToken ct = default);
+
+    /// <summary>
+    /// Descarta o que foi adicionado e ainda nao gravado. Necessario depois de um SaveChanges que falhou,
+    /// para poder regravar os contatos um a um.
+    /// </summary>
+    void ResetTracking();
 
     Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default);
 
