@@ -138,7 +138,7 @@ Os testes de integração e de API sobem um **SQL Server real em container** (Te
 
 | Projeto de teste | Quantidade | O que prova |
 |---|---|---|
-| `Domain.Tests` | 41 | Normalização do telefone, DDD, 9º dígito, soft delete, janela de 30 dias |
+| `Domain.Tests` | 90 | Normalização de telefone, e-mail e nome; DDD, 9º dígito, soft delete, janela de 30 dias |
 | `Application.Tests` | 12 | Unicidade, restauração com conflito, relógio injetado (repositórios falsos) |
 | `Infrastructure.Tests` | 9 | Índice único filtrado, restauração bloqueada pelo banco, corrida de 5 criações simultâneas |
 | `Api.Tests` | 10 | Ponta a ponta: códigos HTTP, `field` no erro, prazo expirado |
@@ -209,6 +209,9 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | DDI repetido no número | Rejeitado, não corrigido | Adivinhar a intenção do usuário esconde erro |
 | Validação | Zod no front (UX) e validação no back (autoridade); índice único no banco (concorrência) | O frontend nunca é confiável |
 | Restauração com telefone em uso | Exige informar novo telefone (conflito 409) | Mantém a regra de unicidade entre ativos |
+| Normalização do e-mail | Remove espaços nas pontas e passa para minúsculas; valida uma só `@`, parte local (`a-z 0-9 . _ - +`, sem ponto no início/fim nem pontos seguidos, até 64) e domínio (rótulos de até 63, sem hífen nas pontas, extensão com 2+ letras), até 254 no total | Na prática todo provedor trata e-mail sem diferenciar maiúsculas; evita `Maria@X.com` e `maria@x.com` como contatos diferentes. É um subconjunto seguro da RFC 5322 |
+| Normalização do nome | Trim e espaços repetidos colapsados, **mantendo as letras como digitadas**; até 200 caracteres | Minúsculas seriam uma perda permanente (`McDonald`, `da`); o limite coincide com a coluna do banco e evita erro 500 |
+| Onde fica a regra | `EmailNormalizer` e `NameNormalizer` no Domain, usados por `Contact.Create` | Formulário, API e CSV passam todos por ali: uma regra só. O Zod do frontend a espelha para resposta imediata; a autoridade é o back |
 | Janela de 30 dias | Inclusiva no 30º dia; expurgo só depois | Fronteira definida e testada |
 | Persistência | SQL Server, banco único | Índice único filtrado implementa a regra de unicidade; um banco só mantém o projeto simples |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
@@ -218,6 +221,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 
 - `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
 - No .NET 8, erros de negócio tratados pelo `IExceptionHandler` (ex.: 409) aparecem nos logs como `fail: unhandled exception`, embora a resposta HTTP esteja correta. É ruído de log, não de comportamento; uma melhoria é filtrar essa categoria ou tratar esses casos antes do middleware.
+- E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
 - Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 

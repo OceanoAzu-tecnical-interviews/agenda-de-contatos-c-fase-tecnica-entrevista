@@ -146,4 +146,13 @@ public class ContactTests
 
         Assert.Equal(expectedField, ex.Field);
     }
+
+    [Fact]
+    public void Create_NormalizesNameAndEmail()
+    {
+        var contact = Contact.Create("  Maria   da  Silva ", "  MARIA@Email.COM ", DefaultPhone);
+
+        Assert.Equal("Maria da Silva", contact.Name);
+        Assert.Equal("maria@email.com", contact.Email);
+    }
 }
