@@ -42,7 +42,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: src/AgendaContatos.Api/Dockerfile
+      dockerfile: src/backend/AgendaContatos.Api/Dockerfile
     depends_on:
       sqlserver:
         condition: service_healthy
