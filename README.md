@@ -54,7 +54,7 @@ As senhas são **só de demonstração** e podem ser trocadas pelo `.env` (veja 
 5. Exclua de novo e, ainda como admin, marque o contato na lixeira e use **Excluir definitivamente**. O sistema pede a senha outra vez. Teste uma senha errada: aparece o aviso e você continua logado.
 6. Saia e entre como `cliente`. Ele usa contatos, importação e lixeira, mas **não vê** a exclusão definitiva. Se tentar pela API, recebe 403.
 
-Para conferir tudo de forma automática, há um teste de fumaça que sobe o sistema do zero e verifica 35 comportamentos:
+Para conferir tudo de forma automática, há um smoke test que sobe o sistema do zero e verifica 35 comportamentos:
 
 ```bash
 docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
@@ -145,7 +145,7 @@ Também dá para apagar de vez **antes** dos 30 dias, por exemplo quando a próp
 
 O enunciado não pede login. Mesmo assim, deixar edição e exclusão definitiva abertas para qualquer um me pareceu um risco grande demais. Fiz o mínimo coerente:
 
-- Usuários ficam na tabela `Users` (nome, e-mail, login e papel). A senha é guardada só como hash **PBKDF2-HMAC-SHA256** com 600 mil iterações e sal aleatório.
+- Usuários ficam na tabela `Users` (nome, e-mail, login e papel). A senha é guardada só como hash **PBKDF2-HMAC-SHA256** com 600 mil iterações e salt criptográfico.
 - O login devolve um **JWT de 1 hora** que leva o papel do usuário.
 - Login inexistente e senha errada dão **a mesma resposta e gastam o mesmo tempo**, para não revelar quais logins existem.
 - Existem **dois papéis fixos**, criados na subida do sistema:
@@ -207,7 +207,7 @@ docs/         CSV de exemplo para a importação
 docker-compose.yml, scripts/, .github/, global.json
 ```
 
-São duas aplicações com ferramentas diferentes (.NET e Node), então cada uma tem a sua pasta e roda sozinha. O que une as duas (Compose, CI, teste de fumaça, versão do SDK) fica na raiz.
+São duas aplicações com ferramentas diferentes (.NET e Node), então cada uma tem a sua pasta e roda sozinha. O que une as duas (Compose, CI, smoke test, versão do SDK) fica na raiz.
 
 ## API
 
@@ -330,7 +330,7 @@ São **515 testes automatizados**:
 
 Além dos testes:
 
-- **Teste de fumaça no Compose** (`scripts/smoke.sh`): sobe tudo do zero e confere 35 comportamentos pelo caminho de quem só tem Docker, incluindo o frontend e o proxy.
+- **Smoke test no Compose** (`scripts/smoke.sh`): sobe tudo do zero e confere 35 comportamentos pelo caminho de quem só tem Docker, incluindo o frontend e o proxy.
 - **CI no GitHub Actions** em todo pull request, com três jobs: `frontend` (tipos, testes e build), `build-test` (formatação, build e todos os testes do backend) e `compose-smoke`.
 - **Navegador:** cada tela foi conferida com o sistema real rodando no Docker antes do merge.
 
@@ -358,7 +358,7 @@ Fui por **etapas pequenas, uma por pull request**, sempre a partir da `main` atu
 
 1. Defini o desenho e as decisões antes de escrever código.
 2. Escrevi **os testes primeiro**. O commit `test:` falha de propósito, e o commit `feat:` vem em seguida para fazê-lo passar. Mergeando com *merge commit*, esse histórico fica visível.
-3. Rodei testes, formatação, teste de fumaça e, quando havia tela, conferi no navegador.
+3. Rodei testes, formatação, smoke test e, quando havia tela, conferi no navegador.
 4. Abri o pull request explicando o que mudou e por quê.
 
 Fiz assim para ter um histórico que se lê passo a passo e para conseguir defender cada decisão. Os pull requests do repositório contam essa evolução.
@@ -383,7 +383,7 @@ Fiz assim para ter um histórico que se lê passo a passo e para conseguir defen
 | Expurgo após a janela, considerando a LGPD | `PurgeService` e job diário; relatórios também expiram; exclusão antecipada com senha | Feito |
 | Backend em C# .NET 8 | Domain, Application, Infrastructure e Api | Feito |
 | Frontend em Vue 3 com PrimeVue | Login, Contatos, Importação e Lixeira | Feito |
-| Rodar com um comando | Docker Compose com banco, API, frontend e teste de fumaça | Feito |
+| Rodar com um comando | Docker Compose com banco, API, frontend e smoke test | Feito |
 
 ## Suposições e interpretações
 
