@@ -17,6 +17,7 @@
 #   MSSQL_SA_PASSWORD  senha do SQL Server (uma senha de DESENVOLVIMENTO; troque fora da demo).
 #                      Nao use ";" na senha: ela entra na connection string.
 #   AUTH_ADMIN_LOGIN / AUTH_ADMIN_PASSWORD  administrador criado na subida (admin / senha de demonstracao)
+#   AUTH_ADMIN_EMAIL, AUTH_CLIENT_LOGIN / AUTH_CLIENT_PASSWORD / AUTH_CLIENT_EMAIL  e-mail do admin e o usuario cliente de demonstracao
 #   AUTH_JWT_KEY       chave que assina os tokens JWT (minimo 32 caracteres)
 
 name: agenda-contatos
@@ -57,6 +58,11 @@ services:
       # Os padroes sao SO de demonstracao: defina AUTH_* no .env (veja .env-local-examples) e troque fora daqui.
       Auth__AdminLogin: ${AUTH_ADMIN_LOGIN:-admin}
       Auth__AdminPassword: ${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}
+      Auth__AdminEmail: ${AUTH_ADMIN_EMAIL:-admin@agenda.local}
+      # Usuario "cliente" de demonstracao (papel Client: contatos, sem a exclusao antecipada).
+      Auth__ClientLogin: ${AUTH_CLIENT_LOGIN:-cliente}
+      Auth__ClientPassword: ${AUTH_CLIENT_PASSWORD:-Dev_Only_Client_Passw0rd!}
+      Auth__ClientEmail: ${AUTH_CLIENT_EMAIL:-cliente@agenda.local}
       Auth__JwtKey: ${AUTH_JWT_KEY:-dev-only-chave-jwt-troque-fora-da-demo-32+}
     ports:
       - "${API_PORT:-8080}:8080"
@@ -85,6 +91,8 @@ services:
       WEB_URL: http://web
       AUTH_ADMIN_LOGIN: ${AUTH_ADMIN_LOGIN:-admin}
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}
+      AUTH_CLIENT_LOGIN: ${AUTH_CLIENT_LOGIN:-cliente}
+      AUTH_CLIENT_PASSWORD: ${AUTH_CLIENT_PASSWORD:-Dev_Only_Client_Passw0rd!}
 
 volumes:
   sqlserver-data:

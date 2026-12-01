@@ -16,6 +16,9 @@ public class UserPersistenceTests : IAsyncLifetime
     public Task InitializeAsync() => _fixture.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
+    private static User Make(string login, string email, string hash, UserRole role = UserRole.Client)
+        => User.Create(login, "Fulano de Tal", email, hash, role, Now);
+
     private async Task SaveAsync(User user)
     {
         await using var scope = _fixture.Services.CreateAsyncScope();
@@ -27,7 +30,7 @@ public class UserPersistenceTests : IAsyncLifetime
     [Fact]
     public async Task SavedUser_IsFoundByLogin_WithItsHash()
     {
-        var user = User.Create("Admin", "hash-qualquer", Now);
+        var user = Make("Admin", "admin@agenda.local", "hash-qualquer");
         await SaveAsync(user);
 
         await using var scope = _fixture.Services.CreateAsyncScope();
@@ -50,8 +53,42 @@ public class UserPersistenceTests : IAsyncLifetime
     [Fact]
     public async Task DuplicateLogin_IsRefusedByTheDatabase_AsUserAlreadyExists()
     {
-        await SaveAsync(User.Create("admin", "h1", Now));
+        await SaveAsync(Make("admin", "um@email.com", "h1"));
 
-        await Assert.ThrowsAsync<UserAlreadyExistsException>(() => SaveAsync(User.Create("admin", "h2", Now)));
+        await Assert.ThrowsAsync<UserAlreadyExistsException>(() => SaveAsync(Make("admin", "dois@email.com", "h2")));
+    }
+
+    [Fact]
+    public async Task ProfileIsPersisted_NameEmailAndRole()
+    {
+        await SaveAsync(Make("ana", "Ana@Email.com", "h", UserRole.Client));
+
+        await using var scope = _fixture.Services.CreateAsyncScope();
+        var found = await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetByLoginAsync("ana");
+
+        Assert.NotNull(found);
+        Assert.Equal("Fulano de Tal", found.Name);
+        Assert.Equal("ana@email.com", found.Email);
+        Assert.Equal(UserRole.Client, found.Role);
+    }
+
+    [Fact]
+    public async Task DuplicateEmail_IsRefusedByTheDatabase_WithTheEmailField()
+    {
+        await SaveAsync(Make("ana", "ana@email.com", "h1"));
+
+        var ex = await Assert.ThrowsAsync<UserAlreadyExistsException>(() => SaveAsync(Make("outra", "ANA@email.com", "h2")));
+
+        Assert.Equal("email", ex.Field);
+    }
+
+    [Fact]
+    public async Task DuplicateLogin_ReportsTheLoginField()
+    {
+        await SaveAsync(Make("ana", "ana@email.com", "h1"));
+
+        var ex = await Assert.ThrowsAsync<UserAlreadyExistsException>(() => SaveAsync(Make("ana", "outro@email.com", "h2")));
+
+        Assert.Equal("login", ex.Field);
     }
 }

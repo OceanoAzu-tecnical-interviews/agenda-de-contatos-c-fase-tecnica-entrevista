@@ -1,11 +1,13 @@
 using System.Text.RegularExpressions;
 using AgendaContatos.Domain.Exceptions;
+using AgendaContatos.Domain.Normalization;
 
 namespace AgendaContatos.Domain.Entities;
 
 /// <summary>
 /// Quem pode usar as operacoes protegidas. Guarda apenas o HASH da senha (quem calcula o hash e a Application/Infrastructure;
-/// o dominio nunca ve a senha). Nao ha cadastro aberto: usuarios sao criados pela subida do sistema.
+/// o dominio nunca ve a senha). Tem nome e e-mail (mesmas regras dos contatos), e um papel (<see cref="UserRole"/>).
+/// Nao ha cadastro aberto: admin e cliente de demonstracao sao criados na subida do sistema.
 /// </summary>
 public sealed partial class User
 {
@@ -14,14 +16,18 @@ public sealed partial class User
 
     public Guid Id { get; private set; }
     public string Login { get; private set; } = string.Empty;
+    public string Name { get; private set; } = string.Empty;
+    public string Email { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
+    public UserRole Role { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     private User()
     {
     }
 
-    public static User Create(string login, string passwordHash, DateTimeOffset now)
+    public static User Create(
+        string login, string name, string email, string passwordHash, UserRole role, DateTimeOffset now)
     {
         var normalized = (login ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -32,7 +38,31 @@ public sealed partial class User
         if (string.IsNullOrWhiteSpace(passwordHash))
             throw new InvalidUserException("password", "A senha é obrigatória.");
 
-        return new User { Id = Guid.NewGuid(), Login = normalized, PasswordHash = passwordHash, CreatedAt = now };
+        // Nome e e-mail seguem a mesma regra dos contatos (uma so implementacao); o erro sai como erro de usuario.
+        var (normalizedName, normalizedEmail) = NormalizeProfile(name, email);
+
+        return new User
+        {
+            Id = Guid.NewGuid(),
+            Login = normalized,
+            Name = normalizedName,
+            Email = normalizedEmail,
+            PasswordHash = passwordHash,
+            Role = role,
+            CreatedAt = now
+        };
+    }
+
+    private static (string Name, string Email) NormalizeProfile(string name, string email)
+    {
+        try
+        {
+            return (NameNormalizer.Normalize(name), EmailNormalizer.Normalize(email));
+        }
+        catch (InvalidContactException ex)
+        {
+            throw new InvalidUserException(ex.Field, ex.Message);
+        }
     }
 
     [GeneratedRegex("^[a-z0-9._@-]+$")]

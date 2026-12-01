@@ -12,15 +12,18 @@ public class AuthServiceTests
     private readonly FakePasswordHasher _hasher = new();
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero));
     private readonly AuthService _auth;
-    private readonly AdminSeeder _seeder;
+    private readonly UserSeeder _seeder;
 
     public AuthServiceTests()
     {
         _auth = new AuthService(_users, _hasher, new FakeTokenIssuer(), _clock);
-        _seeder = new AdminSeeder(_users, _hasher, _clock);
+        _seeder = new UserSeeder(_users, _hasher, _clock);
     }
 
-    private async Task SeedAdminAsync() => await _seeder.EnsureAdminAsync("admin", "Senha_Forte_1");
+    private static SeedUser Admin(string login = "admin", string password = "Senha_Forte_1")
+        => new(login, password, "Administrador", "admin@agenda.local", UserRole.Admin);
+
+    private async Task SeedAdminAsync() => await _seeder.EnsureAsync(Admin());
 
     // ---------- Login ----------
 
@@ -94,12 +97,12 @@ public class AuthServiceTests
         Assert.Equal(before, _hasher.VerifyCalls); // senha gigante nao vira trabalho de CPU
     }
 
-    // ---------- AdminSeeder ----------
+    // ---------- UserSeeder ----------
 
     [Fact]
     public async Task SeedAdmin_CreatesUserWithHashedPassword_AndNormalizedLogin()
     {
-        var created = await _seeder.EnsureAdminAsync("  Admin ", "Senha_Forte_1");
+        var created = await _seeder.EnsureAsync(Admin("  Admin ", "Senha_Forte_1"));
 
         Assert.True(created);
         var user = Assert.Single(_users.Items);
@@ -113,7 +116,7 @@ public class AuthServiceTests
     {
         await SeedAdminAsync();
 
-        var created = await _seeder.EnsureAdminAsync("admin", "Outra_Senha_9");
+        var created = await _seeder.EnsureAsync(Admin("admin", "Outra_Senha_9"));
 
         Assert.False(created);
         Assert.Single(_users.Items);
@@ -125,7 +128,7 @@ public class AuthServiceTests
     [InlineData("1234567")]
     public async Task SeedAdmin_WeakPassword_Throws_AndCreatesNothing(string password)
     {
-        var ex = await Assert.ThrowsAsync<InvalidUserException>(() => _seeder.EnsureAdminAsync("admin", password));
+        var ex = await Assert.ThrowsAsync<InvalidUserException>(() => _seeder.EnsureAsync(Admin("admin", password)));
 
         Assert.Equal("password", ex.Field);
         Assert.Empty(_users.Items);
@@ -134,19 +137,48 @@ public class AuthServiceTests
     [Fact]
     public async Task SeedAdmin_PasswordLongerThanTheLimit_Throws()
         => await Assert.ThrowsAsync<InvalidUserException>(
-            () => _seeder.EnsureAdminAsync("admin", new string('x', PasswordPolicy.MaxLength + 1)));
+            () => _seeder.EnsureAsync(Admin("admin", new string('x', PasswordPolicy.MaxLength + 1))));
 
     [Fact]
     public async Task SeedAdmin_InvalidLogin_Throws()
-        => await Assert.ThrowsAsync<InvalidUserException>(() => _seeder.EnsureAdminAsync("a b", "Senha_Forte_1"));
+        => await Assert.ThrowsAsync<InvalidUserException>(() => _seeder.EnsureAsync(Admin("a b", "Senha_Forte_1")));
 
     [Fact]
     public async Task SeedAdmin_WhenAnotherInstanceCreatedItFirst_IsNotAnError()
     {
         _users.RaceOnSave = true; // duas instancias subindo juntas
 
-        var created = await _seeder.EnsureAdminAsync("admin", "Senha_Forte_1");
+        var created = await _seeder.EnsureAsync(Admin("admin", "Senha_Forte_1"));
 
         Assert.False(created);
+    }
+
+    // ---------- Papel ----------
+
+    [Fact]
+    public async Task Login_IssuesTheTokenForTheUserWithItsRole()
+    {
+        var tokens = new FakeTokenIssuer();
+        var auth = new AuthService(_users, _hasher, tokens, _clock);
+        await _seeder.EnsureAsync(new SeedUser("cliente", "Senha_Forte_1", "Cliente Demo", "cliente@agenda.local", UserRole.Client));
+
+        await auth.LoginAsync(new LoginRequest("cliente", "Senha_Forte_1"));
+
+        Assert.Equal(UserRole.Client, tokens.LastUser!.Role);
+    }
+
+    // ---------- Semente com papeis ----------
+
+    [Fact]
+    public async Task Seed_CreatesUsersWithTheGivenRoleNameAndEmail()
+    {
+        await _seeder.EnsureAsync(Admin());
+        await _seeder.EnsureAsync(new SeedUser("cliente", "Senha_Forte_2", "Cliente Demo", "CLIENTE@agenda.local", UserRole.Client));
+
+        var client = _users.Items.Single(u => u.Login == "cliente");
+        Assert.Equal(UserRole.Client, client.Role);
+        Assert.Equal("Cliente Demo", client.Name);
+        Assert.Equal("cliente@agenda.local", client.Email);
+        Assert.Equal(UserRole.Admin, _users.Items.Single(u => u.Login == "admin").Role);
     }
 }

@@ -16,7 +16,12 @@ internal static class AuthEndpoints
 
         // Quem sou eu: o front usa para saber se o token ainda vale.
         group.MapGet("/me", (HttpContext context) =>
-                Results.Ok(new { login = context.User.FindFirst("login")?.Value }))
+                Results.Ok(new
+                {
+                    login = context.User.FindFirst("login")?.Value,
+                    name = context.User.FindFirst("name")?.Value,
+                    role = context.User.FindFirst("role")?.Value
+                }))
             .RequireAuthorization();
 
         return app;

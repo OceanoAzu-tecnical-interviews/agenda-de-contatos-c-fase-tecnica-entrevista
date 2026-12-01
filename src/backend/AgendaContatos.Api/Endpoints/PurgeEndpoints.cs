@@ -6,7 +6,7 @@ internal static class PurgeEndpoints
 {
     public static IEndpointRouteBuilder MapPurgeEndpoints(this IEndpointRouteBuilder app)
     {
-        // Exclusao antecipada: exige token E a senha no corpo (reconfirmada contra o usuario do token).
+        // Exclusao antecipada: exige token de ADMIN E a senha no corpo (reconfirmada contra o usuario do token).
         app.MapPost("/api/purge/selected", async (
                 PurgeSelectedRequest request,
                 HttpContext context,
@@ -25,7 +25,7 @@ internal static class PurgeEndpoints
 
                 return Results.Ok(result);
             })
-            .RequireAuthorization()
+            .RequireAuthorization(AuthPolicies.Admin)
             .WithTags("Purge");
 
         return app;

@@ -28,7 +28,7 @@ public sealed class FakeUserRepository : IUserRepository
         {
             var login = _pending.FirstOrDefault()?.Login ?? "admin";
             _pending.Clear();
-            throw new UserAlreadyExistsException(login);
+            throw new UserAlreadyExistsException("login", login);
         }
 
         Items.AddRange(_pending);
@@ -55,5 +55,11 @@ public sealed class FakeTokenIssuer : ITokenIssuer
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
-    public AccessToken Issue(User user, DateTimeOffset now) => new($"token-for-{user.Login}", now + Lifetime);
+    public User? LastUser { get; private set; }
+
+    public AccessToken Issue(User user, DateTimeOffset now)
+    {
+        LastUser = user;
+        return new($"token-for-{user.Login}", now + Lifetime);
+    }
 }

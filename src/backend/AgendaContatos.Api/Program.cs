@@ -2,6 +2,7 @@ using AgendaContatos.Api;
 using AgendaContatos.Api.Endpoints;
 using AgendaContatos.Api.ErrorHandling;
 using AgendaContatos.Application.Auth;
+using AgendaContatos.Domain.Entities;
 using AgendaContatos.Application.Contacts;
 using AgendaContatos.Application.Import;
 using AgendaContatos.Application.Purge;
@@ -35,17 +36,22 @@ var jwt = JwtSettings.From(builder.Configuration);
 builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
 builder.Services.AddScoped<AuthService>();
-builder.Services.AddScoped<AdminSeeder>();
+builder.Services.AddScoped<UserSeeder>();
+
+// Politica da exclusao antecipada e da aprovacao de contas: so o papel Admin.
+builder.Services.AddAuthorizationBuilder().AddPolicy(AuthPolicies.Admin, p => p.RequireRole(nameof(UserRole.Admin)));
 builder.Services.AddAuthorization();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
 {
-    o.MapInboundClaims = false; // mantem "sub" e "login" com o nome original
+    o.MapInboundClaims = false; // mantem "sub", "login" e "role" com o nome original
     o.TokenValidationParameters = new TokenValidationParameters
     {
         ValidIssuer = jwt.Issuer,
         ValidAudience = jwt.Audience,
         IssuerSigningKey = jwt.SecurityKey,
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+        RoleClaimType = "role", // sem isso o RequireRole nao enxerga o papel (MapInboundClaims desligado)
+        NameClaimType = "name",
         ClockSkew = TimeSpan.Zero
     };
 });
@@ -83,18 +89,32 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
-// Administrador inicial. Sem cadastro aberto, e a unica forma de existir um usuario.
-var adminLogin = app.Configuration["Auth:AdminLogin"];
-var adminPassword = app.Configuration["Auth:AdminPassword"];
-if (!string.IsNullOrWhiteSpace(adminLogin) && !string.IsNullOrWhiteSpace(adminPassword))
+// Usuarios iniciais: o admin (obrigatorio para operar) e um cliente de demonstracao (opcional). Cadastro aberto
+// cria so contas CLIENTE e PENDENTES; estes dois nascem ativos. Se o login ja existe, nada e alterado.
+using (var scope = app.Services.CreateScope())
 {
-    using var scope = app.Services.CreateScope();
-    var created = await scope.ServiceProvider.GetRequiredService<AdminSeeder>().EnsureAdminAsync(adminLogin, adminPassword);
-    app.Logger.LogInformation(created ? "Usuario administrador criado." : "Usuario administrador ja existia; nada alterado.");
-}
-else
-{
-    app.Logger.LogWarning("Auth:AdminLogin/Auth:AdminPassword nao configurados: nenhum administrador sera criado.");
+    var seeder = scope.ServiceProvider.GetRequiredService<UserSeeder>();
+
+    async Task SeedAsync(string section, UserRole role, string defaultName, string defaultEmail)
+    {
+        var login = app.Configuration[$"{section}Login"];
+        var password = app.Configuration[$"{section}Password"];
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
+        {
+            app.Logger.LogWarning("{Section}Login/{Section}Password nao configurados: usuario {Role} nao sera criado.", section, section, role);
+            return;
+        }
+
+        var created = await seeder.EnsureAsync(new SeedUser(
+            login, password,
+            app.Configuration[$"{section}Name"] ?? defaultName,
+            app.Configuration[$"{section}Email"] ?? defaultEmail,
+            role));
+        app.Logger.LogInformation(created ? "Usuario {Role} criado." : "Usuario {Role} ja existia; nada alterado.", role);
+    }
+
+    await SeedAsync("Auth:Admin", UserRole.Admin, "Administrador", "admin@agenda.local");
+    await SeedAsync("Auth:Client", UserRole.Client, "Cliente", "cliente@agenda.local");
 }
 
 app.UseExceptionHandler();

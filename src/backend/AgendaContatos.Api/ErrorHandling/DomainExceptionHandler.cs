@@ -22,6 +22,7 @@ internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetai
             PhoneAlreadyRegisteredException => (StatusCodes.Status409Conflict, "Telefone já cadastrado", "phone"),
             ContactNotFoundException => (StatusCodes.Status404NotFound, "Contato não encontrado", null),
             InvalidContactOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),
+            InvalidUserException e => (StatusCodes.Status400BadRequest, "Dados inválidos", e.Field),
             InvalidCredentialsException => (StatusCodes.Status401Unauthorized, "Credenciais inválidas", null),
             ImportReportNotFoundException => (StatusCodes.Status404NotFound, "Relatório de importação não encontrado", null),
             InvalidImportOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),

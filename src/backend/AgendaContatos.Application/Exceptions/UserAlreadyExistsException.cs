@@ -1,7 +1,9 @@
 namespace AgendaContatos.Application.Exceptions;
 
-/// <summary>Ja existe usuario com este login (o indice unico recusou).</summary>
-public sealed class UserAlreadyExistsException(string login) : Exception($"Já existe um usuário com o login '{login}'.")
+/// <summary>Ja existe usuario com este login ou e-mail (o indice unico recusou). <see cref="Field"/> diz qual dos dois.</summary>
+public sealed class UserAlreadyExistsException(string field, string value)
+    : Exception(field == "email" ? "Este e-mail já está cadastrado." : "Este login já está em uso.")
 {
-    public string Login { get; } = login;
+    public string Field { get; } = field;
+    public string Value { get; } = value;
 }

@@ -36,7 +36,13 @@ internal sealed class JwtTokenIssuer(JwtSettings settings) : ITokenIssuer
         var token = new JwtSecurityToken(
             settings.Issuer,
             settings.Audience,
-            claims: [new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()), new Claim("login", user.Login)],
+            claims:
+            [
+                new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                new Claim("login", user.Login),
+                new Claim("name", user.Name),
+                new Claim("role", user.Role.ToString())
+            ],
             notBefore: now.UtcDateTime,
             expires: expires.UtcDateTime,
             signingCredentials: new SigningCredentials(settings.SecurityKey, SecurityAlgorithms.HmacSha256));

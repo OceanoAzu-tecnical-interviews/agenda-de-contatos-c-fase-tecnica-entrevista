@@ -13,7 +13,7 @@ public interface IUserRepository
 
     Task AddAsync(User user, CancellationToken ct = default);
 
-    /// <exception cref="Exceptions.UserAlreadyExistsException">Login repetido (inclusive em corrida entre instancias).</exception>
+    /// <exception cref="Exceptions.UserAlreadyExistsException">Login ou e-mail repetido (inclusive em corrida entre instancias).</exception>
     Task SaveChangesAsync(CancellationToken ct = default);
 }
 
