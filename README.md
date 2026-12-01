@@ -238,7 +238,7 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 | `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
 | `Zod` | Frontend | Validação dos formulários no navegador: login (limites do backend) e contato (nome e e-mail normalizados com `transform`; DDI e telefone conferidos juntos com `superRefine`, pois a regra do telefone depende do DDI) |
 | `vue-router`, `pinia` | Frontend | Rotas com guarda de login; sessão (token) num store só |
-| `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão (com nome e papel), do roteador, do cabeçalho e das telas de login, contatos e importação |
+| `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão (com nome e papel), do roteador, do cabeçalho e das telas de login, contatos, importação e lixeira |
 
 **Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio em `Application/Import/CsvParser.cs`), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
 
@@ -277,7 +277,7 @@ Cada requisito do enunciado aponta para onde ele é atendido. O status é atuali
 | Restaurar em até 30 dias | `Contact.Restore` / `IsRestorable` + `POST /api/contacts/{id}/restore` | Feito |
 | Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + `PurgeService` + job periódico (hard delete) | Feito |
 | Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Feito |
-| Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Feito: login, contatos e importação (envio do CSV, relatório e correção linha a linha). Pendente: lixeira, restauração e exclusão antecipada |
+| Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Feito: login, contatos, importação (envio do CSV, relatório e correção linha a linha), lixeira com restauração e exclusão antecipada (só Admin, com a senha de novo) |
 | Execução com Docker Compose | API e SQL Server com um comando, mais smoke test | Feito; frontend entra quando existir |
 
 ## Suposições e interpretações
