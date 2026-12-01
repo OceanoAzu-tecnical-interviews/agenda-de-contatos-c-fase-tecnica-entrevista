@@ -7,14 +7,14 @@ using AgendaContatos.Application.Contacts;
 
 namespace AgendaContatos.Api.Tests;
 
-/// <summary>Cadastro aberto (conta pendente), papeis Admin e Cliente e o que cada um pode.</summary>
+/// <summary>Os dois papeis fixos (Admin e Cliente), criados na subida, e o que cada um pode.</summary>
 [Collection(ApiCollection.Name)]
-public class RegistrationAndRolesApiTests : IAsyncLifetime
+public class RolesApiTests : IAsyncLifetime
 {
     private readonly ApiFactory _factory;
     private readonly HttpClient _anonymous;
 
-    public RegistrationAndRolesApiTests(ApiFactory factory)
+    public RolesApiTests(ApiFactory factory)
     {
         _factory = factory;
         _anonymous = factory.CreateClient();
@@ -22,11 +22,6 @@ public class RegistrationAndRolesApiTests : IAsyncLifetime
 
     public Task InitializeAsync() => _factory.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
-
-    private static object Ana(string login = "ana", string email = "ana@email.com", string password = "Senha_Forte_1")
-        => new { name = "Ana Lima", email, login, password };
-
-    private Task<HttpResponseMessage> RegisterAsync(object body) => _anonymous.PostAsJsonAsync("/api/auth/register", body);
 
     private Task<HttpResponseMessage> LoginAsync(string login, string password)
         => _anonymous.PostAsJsonAsync("/api/auth/login", new { login, password });
@@ -45,105 +40,6 @@ public class RegistrationAndRolesApiTests : IAsyncLifetime
     private Task<HttpClient> ClientUserAsync() => ClientFor(ApiFactory.ClientLogin, ApiFactory.ClientPassword);
 
     private static async Task<JsonElement> BodyAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
-
-    // ---------- Cadastro ----------
-
-    [Fact]
-    public async Task Register_WithoutToken_Returns201_AndNeverEchoesThePassword()
-    {
-        var response = await RegisterAsync(Ana());
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var text = await response.Content.ReadAsStringAsync();
-        Assert.DoesNotContain("Senha_Forte_1", text);
-        Assert.DoesNotContain("pbkdf2", text, StringComparison.OrdinalIgnoreCase);
-        var body = JsonDocument.Parse(text).RootElement;
-        Assert.Equal("Ana Lima", body.GetProperty("name").GetString());
-        Assert.Equal("ana@email.com", body.GetProperty("email").GetString());
-        Assert.Equal("ana", body.GetProperty("login").GetString());
-        Assert.Equal("Pending", body.GetProperty("status").GetString());
-    }
-
-    [Fact]
-    public async Task Register_NormalizesNameEmailAndLogin()
-    {
-        var response = await RegisterAsync(new { name = "  Ana   Lima ", email = " ANA@Email.com ", login = "  ANA.Lima ", password = "Senha_Forte_1" });
-
-        var body = await BodyAsync(response);
-        Assert.Equal("Ana Lima", body.GetProperty("name").GetString());
-        Assert.Equal("ana@email.com", body.GetProperty("email").GetString());
-        Assert.Equal("ana.lima", body.GetProperty("login").GetString());
-    }
-
-    [Fact]
-    public async Task Register_CannotChooseItsOwnRoleOrStatus()
-    {
-        var response = await RegisterAsync(new { name = "Ana", email = "ana@email.com", login = "ana", password = "Senha_Forte_1", role = "Admin", status = "Active" });
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal("Pending", (await BodyAsync(response)).GetProperty("status").GetString());
-        Assert.Equal(HttpStatusCode.Forbidden, (await LoginAsync("ana", "Senha_Forte_1")).StatusCode); // segue pendente
-    }
-
-    [Theory]
-    [InlineData("", "ana@email.com", "ana", "Senha_Forte_1", "name")]
-    [InlineData("Ana", "sem-arroba", "ana", "Senha_Forte_1", "email")]
-    [InlineData("Ana", "ana@email.com", "a b", "Senha_Forte_1", "login")]
-    [InlineData("Ana", "ana@email.com", "ana", "curta", "password")]
-    public async Task Register_InvalidData_Returns400_WithTheField(string name, string email, string login, string password, string field)
-    {
-        var response = await RegisterAsync(new { name, email, login, password });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(field, (await BodyAsync(response)).GetProperty("field").GetString());
-    }
-
-    [Fact]
-    public async Task Register_DuplicateLoginOrEmail_Returns409_WithTheField()
-    {
-        await RegisterAsync(Ana());
-
-        var login = await RegisterAsync(Ana(email: "outra@email.com"));
-        var email = await RegisterAsync(Ana(login: "outra", email: "ANA@email.com"));
-        var seeded = await RegisterAsync(Ana(login: "admin", email: "novo@email.com")); // login da semente
-
-        Assert.Equal(HttpStatusCode.Conflict, login.StatusCode);
-        Assert.Equal("login", (await BodyAsync(login)).GetProperty("field").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, email.StatusCode);
-        Assert.Equal("email", (await BodyAsync(email)).GetProperty("field").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, seeded.StatusCode);
-    }
-
-    [Fact]
-    public async Task Register_EmptyBody_Returns400_NotAServerError()
-    {
-        var response = await _anonymous.PostAsJsonAsync("/api/auth/register", new { });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    // ---------- Login de conta pendente ----------
-
-    [Fact]
-    public async Task Login_PendingAccount_WithCorrectPassword_Returns403_AndNoToken()
-    {
-        await RegisterAsync(Ana());
-
-        var response = await LoginAsync("ana", "Senha_Forte_1");
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        var body = await BodyAsync(response);
-        Assert.False(body.TryGetProperty("token", out _));
-        Assert.Contains("aprovação", body.GetProperty("detail").GetString());
-    }
-
-    [Fact]
-    public async Task Login_PendingAccount_WithWrongPassword_Returns401_NotRevealingThePendingState()
-    {
-        await RegisterAsync(Ana());
-
-        Assert.Equal(HttpStatusCode.Unauthorized, (await LoginAsync("ana", "errada")).StatusCode);
-    }
 
     // ---------- Papeis ----------
 

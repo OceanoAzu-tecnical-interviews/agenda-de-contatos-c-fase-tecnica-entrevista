@@ -19,7 +19,6 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Name).IsRequired().HasMaxLength(NameNormalizer.MaxLength);
         builder.Property(u => u.Email).IsRequired().HasMaxLength(254);
         builder.Property(u => u.Role).IsRequired().HasConversion<string>().HasMaxLength(20);
-        builder.Property(u => u.Status).IsRequired().HasConversion<string>().HasMaxLength(20);
         builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(200);
 
         // O login e normalizado (minusculo), entao a unicidade do banco ja basta, sem depender de collation.

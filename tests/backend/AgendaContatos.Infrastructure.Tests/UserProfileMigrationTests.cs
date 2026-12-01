@@ -31,16 +31,16 @@ public class UserProfileMigrationTests(SqlServerFixture fixture)
 
         await using var connection = new SqlConnection(connectionString);
         await connection.OpenAsync();
-        await using var command = new SqlCommand("SELECT Login, Name, Email, Role, Status FROM Users ORDER BY Login", connection);
+        await using var command = new SqlCommand("SELECT Login, Name, Email, Role FROM Users ORDER BY Login", connection);
         await using var reader = await command.ExecuteReaderAsync();
-        var rows = new List<(string Login, string Name, string Email, string Role, string Status)>();
+        var rows = new List<(string Login, string Name, string Email, string Role)>();
         while (await reader.ReadAsync())
-            rows.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3), reader.GetString(4)));
+            rows.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
 
         Assert.Equal(
             [
-                ("admin", "Administrador", "admin@usuario.local", "Admin", "Active"),
-                ("gestor@empresa.com", "Administrador", "gestor@empresa.com", "Admin", "Active")
+                ("admin", "Administrador", "admin@usuario.local", "Admin"),
+                ("gestor@empresa.com", "Administrador", "gestor@empresa.com", "Admin")
             ],
             rows);
     }

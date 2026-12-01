@@ -16,9 +16,6 @@ internal sealed class UserRepository(AppDbContext db) : IUserRepository
     public Task<User?> GetByLoginAsync(string login, CancellationToken ct = default)
         => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Login == login, ct);
 
-    public Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default)
-        => db.Users.AnyAsync(u => u.Email == email, ct);
-
     public async Task AddAsync(User user, CancellationToken ct = default) => await db.Users.AddAsync(user, ct);
 
     public async Task SaveChangesAsync(CancellationToken ct = default)

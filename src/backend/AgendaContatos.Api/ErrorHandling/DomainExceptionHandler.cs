@@ -23,8 +23,6 @@ internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetai
             ContactNotFoundException => (StatusCodes.Status404NotFound, "Contato não encontrado", null),
             InvalidContactOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),
             InvalidUserException e => (StatusCodes.Status400BadRequest, "Dados inválidos", e.Field),
-            UserAlreadyExistsException e => (StatusCodes.Status409Conflict, "Usuário já cadastrado", e.Field),
-            AccountPendingException => (StatusCodes.Status403Forbidden, "Conta aguardando aprovação", null),
             InvalidCredentialsException => (StatusCodes.Status401Unauthorized, "Credenciais inválidas", null),
             ImportReportNotFoundException => (StatusCodes.Status404NotFound, "Relatório de importação não encontrado", null),
             InvalidImportOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),

@@ -11,9 +11,6 @@ public interface IUserRepository
     /// <summary>Busca pelo login JA normalizado (minusculo, sem espacos nas pontas).</summary>
     Task<User?> GetByLoginAsync(string login, CancellationToken ct = default);
 
-    /// <summary>Busca pelo e-mail JA normalizado (minusculo, sem espacos nas pontas).</summary>
-    Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default);
-
     Task AddAsync(User user, CancellationToken ct = default);
 
     /// <exception cref="Exceptions.UserAlreadyExistsException">Login ou e-mail repetido (inclusive em corrida entre instancias).</exception>

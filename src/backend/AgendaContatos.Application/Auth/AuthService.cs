@@ -22,10 +22,6 @@ public sealed class AuthService(IUserRepository users, IPasswordHasher hasher, I
         if (user is null || !passwordOk)
             throw new InvalidCredentialsException();
 
-        // So depois de acertar a senha: quem nao sabe a senha nao descobre se a conta existe nem se esta pendente.
-        if (!user.IsActive)
-            throw new AccountPendingException();
-
         return tokens.Issue(user, clock.GetUtcNow());
     }
 }

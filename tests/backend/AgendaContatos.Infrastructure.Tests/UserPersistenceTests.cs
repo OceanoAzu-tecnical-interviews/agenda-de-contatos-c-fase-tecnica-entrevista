@@ -16,8 +16,8 @@ public class UserPersistenceTests : IAsyncLifetime
     public Task InitializeAsync() => _fixture.ResetAsync();
     public Task DisposeAsync() => Task.CompletedTask;
 
-    private static User Make(string login, string email, string hash, UserRole role = UserRole.Client, UserStatus status = UserStatus.Pending)
-        => User.Create(login, "Fulano de Tal", email, hash, role, status, Now);
+    private static User Make(string login, string email, string hash, UserRole role = UserRole.Client)
+        => User.Create(login, "Fulano de Tal", email, hash, role, Now);
 
     private async Task SaveAsync(User user)
     {
@@ -59,9 +59,9 @@ public class UserPersistenceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ProfileIsPersisted_NameEmailRoleAndStatus()
+    public async Task ProfileIsPersisted_NameEmailAndRole()
     {
-        await SaveAsync(Make("ana", "Ana@Email.com", "h", UserRole.Client, UserStatus.Pending));
+        await SaveAsync(Make("ana", "Ana@Email.com", "h", UserRole.Client));
 
         await using var scope = _fixture.Services.CreateAsyncScope();
         var found = await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetByLoginAsync("ana");
@@ -70,7 +70,6 @@ public class UserPersistenceTests : IAsyncLifetime
         Assert.Equal("Fulano de Tal", found.Name);
         Assert.Equal("ana@email.com", found.Email);
         Assert.Equal(UserRole.Client, found.Role);
-        Assert.Equal(UserStatus.Pending, found.Status);
     }
 
     [Fact]
@@ -91,17 +90,5 @@ public class UserPersistenceTests : IAsyncLifetime
         var ex = await Assert.ThrowsAsync<UserAlreadyExistsException>(() => SaveAsync(Make("ana", "outro@email.com", "h2")));
 
         Assert.Equal("login", ex.Field);
-    }
-
-    [Fact]
-    public async Task ExistsByEmail_FindsOnlyExistingEmails()
-    {
-        await SaveAsync(Make("ana", "ana@email.com", "h1"));
-
-        await using var scope = _fixture.Services.CreateAsyncScope();
-        var repo = scope.ServiceProvider.GetRequiredService<IUserRepository>();
-
-        Assert.True(await repo.ExistsByEmailAsync("ana@email.com"));
-        Assert.False(await repo.ExistsByEmailAsync("nao@email.com"));
     }
 }

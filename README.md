@@ -75,8 +75,7 @@ A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP ne
 | `GET /api/contacts/trash` | Lixeira: contatos excluídos, o mais recente primeiro. 🔒 token | 200, 401 |
 | `GET /api/imports` | Relatórios de importação ainda válidos (só contagens, sem dados pessoais). 🔒 token | 200, 401 |
 | `POST /api/purge/selected` | Exclusão antecipada: apaga de vez contatos **excluídos** e relatórios escolhidos (até 100 itens), sem esperar os 30 dias. Corpo `{ contactIds, reportIds, password }`; a senha é conferida de novo. Tudo-ou-nada. 🔒 token de **Admin** | 200, 400, 401, 403, 422 |
-| `POST /api/auth/register` | Cadastro aberto: cria conta **Cliente pendente** (nome, e-mail, login, senha). Não devolve token | 201, 400, 409 |
-| `POST /api/auth/login` | Troca login e senha por um token JWT (1 h). Conta pendente com senha certa: 403 | 200, 401, 403 |
+| `POST /api/auth/login` | Troca login e senha por um token JWT (1 h). | 200, 401 |
 | `GET /api/auth/me` | Quem sou eu: login, nome e papel (exige token) | 200, 401 |
 
 Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o campo do formulário:
@@ -98,16 +97,16 @@ Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o camp
 
 ### Autenticação
 
-Os usuários ficam na tabela `Users` do mesmo SQL Server, com **nome, e-mail, login, papel e status** (a senha só existe como hash). Há dois papéis:
+Os usuários ficam na tabela `Users` do mesmo SQL Server, com **nome, e-mail, login e papel** (a senha só existe como hash). Há dois papéis:
 
 | Papel | Pode |
 |---|---|
-| **Admin** | Tudo: contatos, lixeira e a **exclusão antecipada** (`/api/purge/selected`). Aprovar contas novas (próxima etapa) |
+| **Admin** | Tudo: contatos, lixeira e a **exclusão antecipada** (`/api/purge/selected`). |
 | **Client** | Área de contatos: lista, cadastro, edição, exclusão, lixeira e importação. **Não** faz a exclusão antecipada (403) |
 
 **Usuários da subida.** O Compose cria dois, já ativos, a partir do `.env` (veja `.env-local-examples`): o admin (`AUTH_ADMIN_*`, padrão `admin` / `Dev_Only_Admin_Passw0rd!`) e um cliente de demonstração (`AUTH_CLIENT_*`, padrão `cliente` / `Dev_Only_Client_Passw0rd!`). Os valores padrão são **só de demonstração**.
 
-**Cadastro aberto.** `POST /api/auth/register` (sem token) recebe `{ name, email, login, password }` e cria uma conta **Cliente e Pendente**: o papel e o status nunca vêm do pedido, então ninguém se cadastra como admin. A conta só loga depois que um admin ativar; antes disso, o login com a senha certa responde 403 "aguarda aprovação" (com a senha errada continua sendo o 401 genérico, para não revelar o estado). O cadastro revela se o login ou o e-mail já existem (409), o que é inevitável num cadastro, e não tem limite de tentativas.
+**Sem cadastro aberto.** Não há tela nem endpoint para criar conta: os dois papéis servem para demonstrar permissões diferentes, e só existem os dois usuários criados na subida. Isso evita também um cadastro que revelaria logins existentes e sem limite de tentativas.
 
 - A senha vira hash **PBKDF2-HMAC-SHA256** (600.000 iterações, sal aleatório, custo gravado no próprio hash). Nunca é guardada nem logada. Tamanho: 8 a 128 caracteres.
 - `POST /api/auth/login` devolve `{ token, expiresAt }`. O token é um JWT assinado com `AUTH_JWT_KEY` (mínimo 32 caracteres; sem ela a API **não sobe**), vale 1 hora e leva o papel (`role`). Mande-o em `Authorization: Bearer <token>`. No Swagger, use o botão *Authorize*.
@@ -301,7 +300,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
 | Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
 | Expurgo | Job em segundo plano (`PurgeHostedService`): roda ao subir (cobre o caso de a aplicação estar fora do ar no horário) e **todo dia às 00:00 de Brasília** (`Purge:RunAtLocalTime`, `Purge:TimeZone`; `Purge:Enabled=false` desliga). Apaga fisicamente contatos excluídos há **mais de** 30 dias e relatórios de importação vencidos | Sem esse apagamento, "excluir" seria só esconder o dado pessoal para sempre (LGPD: eliminar quando a finalidade acaba). É idempotente e não bloqueia a restauração: o expurgo só vale onde a restauração já é impossível. O log traz só contagens, nunca dados pessoais |
-| Autenticação | Usuários na tabela `Users` (nome, e-mail, papel Admin/Client, status), admin e cliente criados na subida, cadastro aberto com conta pendente, login que devolve JWT de 1 h. Protegidas (🔒): edição de contato, lixeira, lista de relatórios e a exclusão antecipada (só Admin). Cadastro, lista, importação, excluir e restaurar de contatos seguem abertos | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados" |
+| Autenticação | Usuários na tabela `Users` (nome, e-mail, papel Admin/Client), admin e cliente criados na subida, sem cadastro aberto, login que devolve JWT de 1 h. Protegidas (🔒): edição de contato, lixeira, lista de relatórios e a exclusão antecipada (só Admin). Cadastro, lista, importação, excluir e restaurar de contatos seguem abertos | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados", e dois papéis fixos para demonstrar permissões |
 | Exclusão antecipada | `POST /api/purge/selected`: usuário logado escolhe contatos da lixeira e relatórios e os apaga de vez antes dos 30 dias. Exige **token e senha de novo**, só aceita contato já excluído (ativo na lista = 422 e nada é apagado), máximo 100 itens, tudo-ou-nada. Ids que já não existem são ignorados | Apagar é irreversível; o token sozinho não basta (token roubado não esvazia a lixeira). O log registra só o login e as contagens |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
@@ -313,7 +312,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 - E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
 - O expurgo apaga do banco da aplicação, mas **não** de backups do SQL Server: a retenção dos backups precisa ser compatível com a política de dados (fora do escopo deste teste).
 - O expurgo é um `DELETE` único por tabela, suficiente para este volume; com milhões de linhas valeria apagar em lotes.
-- Autenticação básica de propósito: **sem limite de tentativas de login nem de cadastro, sem bloqueio de conta e sem troca de senha**. Só há dois papéis fixos, e o papel de um token vale até ele vencer (rebaixar um usuário não derruba o token já emitido). Em produção valeria um provedor de identidade. Também sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
+- Autenticação básica de propósito: **sem limite de tentativas de login, sem bloqueio de conta e sem troca de senha**. Só há dois papéis fixos, e o papel de um token vale até ele vencer (rebaixar um usuário não derruba o token já emitido). Em produção valeria um provedor de identidade. Também sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - Frontend: o token JWT fica no `sessionStorage`; um XSS poderia lê-lo (cookie `HttpOnly` com sessão no servidor seria mais robusto, mas foge do escopo). O nginx envia CSP restritiva e demais cabeçalhos básicos.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 

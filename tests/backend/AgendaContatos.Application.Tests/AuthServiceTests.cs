@@ -153,30 +153,7 @@ public class AuthServiceTests
         Assert.False(created);
     }
 
-    // ---------- Conta pendente / papel ----------
-
-    private async Task AddPendingClientAsync()
-    {
-        var user = User.Create("ana", "Ana Lima", "ana@email.com", _hasher.Hash("Senha_Forte_1"), UserRole.Client, UserStatus.Pending, _clock.GetUtcNow());
-        _users.Items.Add(user);
-        await Task.CompletedTask;
-    }
-
-    [Fact]
-    public async Task Login_PendingAccountWithCorrectPassword_ThrowsAccountPending_AndIssuesNoToken()
-    {
-        await AddPendingClientAsync();
-
-        await Assert.ThrowsAsync<AccountPendingException>(() => _auth.LoginAsync(new LoginRequest("ana", "Senha_Forte_1")));
-    }
-
-    [Fact]
-    public async Task Login_PendingAccountWithWrongPassword_IsJustInvalidCredentials_SoItDoesNotRevealThePendingState()
-    {
-        await AddPendingClientAsync();
-
-        await Assert.ThrowsAsync<InvalidCredentialsException>(() => _auth.LoginAsync(new LoginRequest("ana", "errada")));
-    }
+    // ---------- Papel ----------
 
     [Fact]
     public async Task Login_IssuesTheTokenForTheUserWithItsRole()
@@ -193,14 +170,13 @@ public class AuthServiceTests
     // ---------- Semente com papeis ----------
 
     [Fact]
-    public async Task Seed_CreatesActiveUsersWithTheGivenRoleNameAndEmail()
+    public async Task Seed_CreatesUsersWithTheGivenRoleNameAndEmail()
     {
         await _seeder.EnsureAsync(Admin());
         await _seeder.EnsureAsync(new SeedUser("cliente", "Senha_Forte_2", "Cliente Demo", "CLIENTE@agenda.local", UserRole.Client));
 
         var client = _users.Items.Single(u => u.Login == "cliente");
         Assert.Equal(UserRole.Client, client.Role);
-        Assert.Equal(UserStatus.Active, client.Status);
         Assert.Equal("Cliente Demo", client.Name);
         Assert.Equal("cliente@agenda.local", client.Email);
         Assert.Equal(UserRole.Admin, _users.Items.Single(u => u.Login == "admin").Role);

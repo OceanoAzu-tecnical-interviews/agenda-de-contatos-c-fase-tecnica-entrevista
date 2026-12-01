@@ -3,7 +3,7 @@ using AgendaContatos.Domain.Entities;
 
 namespace AgendaContatos.Application.Auth;
 
-/// <summary>Usuario criado na subida do sistema (admin e cliente de demonstracao). Nasce ATIVO.</summary>
+/// <summary>Usuario criado na subida do sistema (admin e cliente de demonstracao). Nao existe cadastro aberto.</summary>
 public sealed record SeedUser(string Login, string Password, string Name, string Email, UserRole Role);
 
 /// <summary>
@@ -18,7 +18,7 @@ public sealed class UserSeeder(IUserRepository users, IPasswordHasher hasher, Ti
         PasswordPolicy.EnsureValid(seed.Password);
 
         // Valida tudo antes de consultar: o User.Create tambem normaliza login, nome e e-mail.
-        var user = User.Create(seed.Login, seed.Name, seed.Email, hasher.Hash(seed.Password), seed.Role, UserStatus.Active, clock.GetUtcNow());
+        var user = User.Create(seed.Login, seed.Name, seed.Email, hasher.Hash(seed.Password), seed.Role, clock.GetUtcNow());
 
         if (await users.GetByLoginAsync(user.Login, ct) is not null)
             return false;

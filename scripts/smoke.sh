@@ -104,12 +104,8 @@ check "contato continua na lixeira apos senha errada" "1" "$(curl -s -H "$AUTHH"
 check "expurgo com a senha certa (200)" "200" "$(code -X POST "$API/api/purge/selected" -H "$AUTHH" -H "$JSON" -d "$PURGE_OK")"
 check "contato sumiu de vez (restaurar da 404)" "404" "$(code -X POST "$API/api/contacts/$EDIT_ID/restore")"
 
-# Cadastro aberto e papeis: conta nova nasce pendente; o cliente de demonstracao entra mas nao apaga antes do prazo.
-REG_LOGIN="novo$(date +%s)"
-REG_BODY="{\"name\":\"Novo Usuario\",\"email\":\"$REG_LOGIN@email.com\",\"login\":\"$REG_LOGIN\",\"password\":\"Senha_Forte_123\"}"
-check "cadastro aberto cria conta (201)" "201" "$(code -X POST "$API/api/auth/register" -H "$JSON" -d "$REG_BODY")"
-check "mesmo login e e-mail de novo (409)" "409" "$(code -X POST "$API/api/auth/register" -H "$JSON" -d "$REG_BODY")"
-check "conta pendente nao entra (403)" "403" "$(code -X POST "$API/api/auth/login" -H "$JSON" -d "{\"login\":\"$REG_LOGIN\",\"password\":\"Senha_Forte_123\"}")"
+# Papeis: o cliente de demonstracao entra, usa os contatos, mas nao apaga antes do prazo. Nao ha cadastro aberto.
+check "nao existe cadastro aberto (404 ou 405)" "404" "$(code -X POST "$API/api/auth/register" -H "$JSON" -d '{}')"
 
 CLIENT_LOGIN="${AUTH_CLIENT_LOGIN:-cliente}"
 CLIENT_PASS="${AUTH_CLIENT_PASSWORD:-Dev_Only_Client_Passw0rd!}"

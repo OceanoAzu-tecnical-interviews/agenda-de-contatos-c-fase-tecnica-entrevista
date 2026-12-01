@@ -9,8 +9,8 @@ public class UserTests
 
     private static User Make(
         string login = "admin", string hash = "hash", string name = "Administrador", string email = "admin@agenda.local",
-        UserRole role = UserRole.Admin, UserStatus status = UserStatus.Active)
-        => User.Create(login, name, email, hash, role, status, Now);
+        UserRole role = UserRole.Admin)
+        => User.Create(login, name, email, hash, role, Now);
 
     [Fact]
     public void Create_NormalizesLoginToTrimmedLowercase()
@@ -95,15 +95,10 @@ public class UserTests
     }
 
     [Theory]
-    [InlineData(UserRole.Admin, UserStatus.Active)]
-    [InlineData(UserRole.Client, UserStatus.Pending)]
-    [InlineData(UserRole.Client, UserStatus.Active)]
-    public void Create_KeepsRoleAndStatus(UserRole role, UserStatus status)
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Client)]
+    public void Create_KeepsTheRole(UserRole role)
     {
-        var user = Make(role: role, status: status);
-
-        Assert.Equal(role, user.Role);
-        Assert.Equal(status, user.Status);
-        Assert.Equal(status == UserStatus.Active, user.IsActive);
+        Assert.Equal(role, Make(role: role).Role);
     }
 }

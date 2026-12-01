@@ -6,8 +6,8 @@ namespace AgendaContatos.Domain.Entities;
 
 /// <summary>
 /// Quem pode usar as operacoes protegidas. Guarda apenas o HASH da senha (quem calcula o hash e a Application/Infrastructure;
-/// o dominio nunca ve a senha). Tem nome e e-mail (mesmas regras dos contatos), um papel (<see cref="UserRole"/>) e um
-/// status: quem se cadastra sozinho nasce Cliente e Pendente; admin e cliente de demonstracao vem da subida do sistema.
+/// o dominio nunca ve a senha). Tem nome e e-mail (mesmas regras dos contatos), e um papel (<see cref="UserRole"/>).
+/// Nao ha cadastro aberto: admin e cliente de demonstracao sao criados na subida do sistema.
 /// </summary>
 public sealed partial class User
 {
@@ -20,17 +20,14 @@ public sealed partial class User
     public string Email { get; private set; } = string.Empty;
     public string PasswordHash { get; private set; } = string.Empty;
     public UserRole Role { get; private set; }
-    public UserStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
-
-    public bool IsActive => Status == UserStatus.Active;
 
     private User()
     {
     }
 
     public static User Create(
-        string login, string name, string email, string passwordHash, UserRole role, UserStatus status, DateTimeOffset now)
+        string login, string name, string email, string passwordHash, UserRole role, DateTimeOffset now)
     {
         var normalized = (login ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -52,7 +49,6 @@ public sealed partial class User
             Email = normalizedEmail,
             PasswordHash = passwordHash,
             Role = role,
-            Status = status,
             CreatedAt = now
         };
     }

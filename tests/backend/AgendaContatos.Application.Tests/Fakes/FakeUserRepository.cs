@@ -16,9 +16,6 @@ public sealed class FakeUserRepository : IUserRepository
     public Task<User?> GetByLoginAsync(string login, CancellationToken ct = default)
         => Task.FromResult(Items.FirstOrDefault(u => u.Login == login));
 
-    public Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default)
-        => Task.FromResult(Items.Any(u => u.Email == email));
-
     public Task AddAsync(User user, CancellationToken ct = default)
     {
         _pending.Add(user);

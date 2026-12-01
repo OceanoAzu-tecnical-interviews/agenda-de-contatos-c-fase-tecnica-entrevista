@@ -37,7 +37,6 @@ builder.Services.AddSingleton(jwt);
 builder.Services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<UserSeeder>();
-builder.Services.AddScoped<RegistrationService>();
 
 // Politica da exclusao antecipada e da aprovacao de contas: so o papel Admin.
 builder.Services.AddAuthorizationBuilder().AddPolicy(AuthPolicies.Admin, p => p.RequireRole(nameof(UserRole.Admin)));
