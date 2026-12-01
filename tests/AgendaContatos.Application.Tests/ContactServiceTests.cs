@@ -149,4 +149,95 @@ public class ContactServiceTests
         Assert.Single(list);
         Assert.Equal("joao@email.com", list[0].Email);
     }
+
+    // ---------- Update ----------
+
+    [Fact]
+    public async Task Update_ChangesTheContactUsingTheSameRulesAsCreate()
+    {
+        var maria = await _service.CreateAsync(Maria());
+
+        var updated = await _service.UpdateAsync(maria.Id, new("  Maria   Souza ", "MARIA@Email.com", "351", "912 345 678"));
+
+        Assert.Equal("Maria Souza", updated.Name);
+        Assert.Equal("351912345678", updated.PhoneNormalized);
+        Assert.Equal("351912345678", _contacts.Items.Single().Phone.Normalized);
+    }
+
+    [Fact]
+    public async Task Update_KeepingTheSamePhone_IsNotAConflictWithItself()
+    {
+        var maria = await _service.CreateAsync(Maria("(11) 98765-4321"));
+
+        var updated = await _service.UpdateAsync(maria.Id, new("Maria Souza", "maria@email.com", "55", "11987654321"));
+
+        Assert.Equal("Maria Souza", updated.Name);
+    }
+
+    [Fact]
+    public async Task Update_ToThePhoneOfAnotherActiveContact_IsRejectedAndChangesNothing()
+    {
+        var maria = await _service.CreateAsync(Maria());
+        await _service.CreateAsync(Joao("21999998888"));
+
+        await Assert.ThrowsAsync<PhoneAlreadyRegisteredException>(
+            () => _service.UpdateAsync(maria.Id, new("Maria", "maria@email.com", "55", "(21) 99999-8888")));
+
+        Assert.Equal("5511987654321", _contacts.Items.First(c => c.Id == maria.Id).Phone.Normalized);
+    }
+
+    [Fact]
+    public async Task Update_ToThePhoneOfADeletedContact_IsAllowed()
+    {
+        var maria = await _service.CreateAsync(Maria());
+        var joao = await _service.CreateAsync(Joao("21999998888"));
+        await _service.DeleteAsync(joao.Id);
+
+        var updated = await _service.UpdateAsync(maria.Id, new("Maria", "maria@email.com", "55", "21999998888"));
+
+        Assert.Equal("5521999998888", updated.PhoneNormalized);
+    }
+
+    [Fact]
+    public async Task Update_WithUnknownCountryCode_IsRejected()
+    {
+        var maria = await _service.CreateAsync(Maria());
+
+        await Assert.ThrowsAsync<InvalidPhoneException>(
+            () => _service.UpdateAsync(maria.Id, new("Maria", "maria@email.com", "999", "11987654321")));
+    }
+
+    [Fact]
+    public async Task Update_OfDeletedContact_IsRejected()
+    {
+        var maria = await _service.CreateAsync(Maria());
+        await _service.DeleteAsync(maria.Id);
+
+        await Assert.ThrowsAsync<InvalidContactOperationException>(
+            () => _service.UpdateAsync(maria.Id, new("Outra", "outra@email.com", "55", "11987654321")));
+    }
+
+    [Fact]
+    public async Task Update_UnknownId_ThrowsNotFound()
+    {
+        await Assert.ThrowsAsync<ContactNotFoundException>(() => _service.UpdateAsync(Guid.NewGuid(), Maria()));
+    }
+
+    // ---------- Lixeira ----------
+
+    [Fact]
+    public async Task ListDeleted_ReturnsOnlyDeletedContacts_MostRecentlyDeletedFirst()
+    {
+        var maria = await _service.CreateAsync(Maria());
+        var joao = await _service.CreateAsync(Joao());
+        await _service.CreateAsync(new("Ana", "ana@email.com", "55", "31988887777"));
+        await _service.DeleteAsync(maria.Id);
+        _clock.Advance(TimeSpan.FromHours(1));
+        await _service.DeleteAsync(joao.Id);
+
+        var trash = await _service.ListDeletedAsync();
+
+        Assert.Equal(new[] { joao.Id, maria.Id }, trash.Select(c => c.Id));
+        Assert.All(trash, c => Assert.NotNull(c.DeletedAt));
+    }
 }

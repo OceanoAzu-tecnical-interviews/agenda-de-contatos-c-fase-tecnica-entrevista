@@ -25,6 +25,9 @@ public sealed class FakeImportReportRepository(FakeContactRepository contacts) :
     public Task<ImportReport?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => Task.FromResult(Items.FirstOrDefault(r => r.Id == id));
 
+    public Task<IReadOnlyList<ImportReport>> ListAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<ImportReport>>(Items.ToList());
+
     public void Remove(ImportReport report) => _removed.Add(report);
 
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct = default)

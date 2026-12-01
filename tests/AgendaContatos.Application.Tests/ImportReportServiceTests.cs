@@ -259,4 +259,42 @@ public class ImportReportServiceTests
     [Fact]
     public async Task Discard_UnknownReport_ThrowsNotFound()
         => await Assert.ThrowsAsync<ImportReportNotFoundException>(() => _service.DiscardAsync(Guid.NewGuid()));
+
+    // ---------- Listagem ----------
+
+    [Fact]
+    public async Task List_ReturnsSummariesWithOpenIssueCount_NewestFirst_WithoutPersonalData()
+    {
+        var first = await ImportWithTwoProblemsAsync();
+        _clock.Advance(TimeSpan.FromHours(1));
+        var second = (await _service.ImportAsync(Csv("Joao,sem-arroba,55,11987654321"), "outro.csv")).ReportId!.Value;
+
+        var list = await _service.ListAsync();
+
+        Assert.Equal(new[] { second, first.Id }, list.Select(r => r.Id));
+        Assert.Equal(2, list[1].OpenIssues);
+        Assert.Equal(1, list[0].OpenIssues);
+        Assert.Equal("outro.csv", list[0].FileName);
+    }
+
+    [Fact]
+    public async Task List_OpenIssuesDropWhenALineIsCorrected()
+    {
+        var report = await ImportWithTwoProblemsAsync();
+        var invalidLine = report.Issues.Single(i => i.Status == "Invalid");
+        await _service.CorrectAsync(report.Id, invalidLine.Id, new("Joao", "joao@email.com", "55", "11987654321"));
+
+        var summary = Assert.Single(await _service.ListAsync());
+
+        Assert.Equal(1, summary.OpenIssues);
+    }
+
+    [Fact]
+    public async Task List_HidesExpiredReports()
+    {
+        await ImportWithTwoProblemsAsync();
+        _clock.Advance(TimeSpan.FromDays(30) + TimeSpan.FromSeconds(1));
+
+        Assert.Empty(await _service.ListAsync());
+    }
 }
