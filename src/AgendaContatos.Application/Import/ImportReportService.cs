@@ -39,6 +39,18 @@ public sealed class ImportReportService(
         return new ImportOutcome(result, report.Id);
     }
 
+    /// <summary>Relatorios ainda validos, do mais novo para o mais antigo (os vencidos esperam o expurgo e ja contam como inexistentes).</summary>
+    public async Task<IReadOnlyList<ImportReportSummaryDto>> ListAsync(CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        var all = await reports.ListAsync(ct);
+
+        return all.Where(r => !r.IsExpired(now))
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(ImportReportSummaryDto.From)
+            .ToList();
+    }
+
     public async Task<ImportReportDto> GetAsync(Guid reportId, CancellationToken ct = default)
         => ImportReportDto.From(await GetActiveAsync(reportId, ct));
 

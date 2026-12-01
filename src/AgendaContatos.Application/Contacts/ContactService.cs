@@ -37,6 +37,35 @@ public sealed class ContactService(
         return Contact.Create(request.Name, request.Email, phone);
     }
 
+    /// <summary>
+    /// Edita um contato ativo pelas mesmas regras do cadastro. O telefone pode continuar o mesmo (o proprio contato
+    /// nao conta como conflito); se for de outro contato ativo, lanca <see cref="PhoneAlreadyRegisteredException"/>.
+    /// </summary>
+    public async Task<ContactDto> UpdateAsync(Guid id, CreateContactRequest request, CancellationToken ct = default)
+    {
+        var contact = await GetOrThrowAsync(id, ct);
+
+        if (contact.IsDeleted) // erro certo ("excluido") antes de qualquer outra validacao
+            throw new InvalidContactOperationException("Contato excluído não pode ser editado; restaure-o primeiro.");
+
+        var phone = await BuildPhoneAsync(request.CountryCode, request.PhoneNumber, ct);
+
+        if (await contacts.ExistsOtherActiveWithPhoneAsync(phone.Normalized, contact.Id, ct))
+            throw new PhoneAlreadyRegisteredException(phone.Normalized);
+
+        contact.Update(request.Name, request.Email, phone);
+
+        await contacts.SaveChangesAsync(ct);
+
+        return ContactDto.From(contact);
+    }
+
+    public async Task<IReadOnlyList<ContactDto>> ListDeletedAsync(CancellationToken ct = default)
+    {
+        var deleted = await contacts.ListDeletedAsync(ct);
+        return deleted.Select(ContactDto.From).ToList();
+    }
+
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
         var contact = await GetOrThrowAsync(id, ct);

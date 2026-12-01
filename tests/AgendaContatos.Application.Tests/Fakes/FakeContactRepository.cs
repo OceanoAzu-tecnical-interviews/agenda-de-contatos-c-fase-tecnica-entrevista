@@ -33,6 +33,12 @@ public sealed class FakeContactRepository : IContactRepository
     public Task<bool> ExistsActiveWithPhoneAsync(string normalizedPhone, CancellationToken ct = default)
         => Task.FromResult(Items.Any(c => !c.IsDeleted && c.Phone.Normalized == normalizedPhone));
 
+    public Task<bool> ExistsOtherActiveWithPhoneAsync(string normalizedPhone, Guid exceptId, CancellationToken ct = default)
+        => Task.FromResult(Items.Any(c => c.Id != exceptId && !c.IsDeleted && c.Phone.Normalized == normalizedPhone));
+
+    public Task<IReadOnlyList<Contact>> ListDeletedAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<Contact>>(Items.Where(c => c.IsDeleted).OrderByDescending(c => c.DeletedAt).ToList());
+
     public Task<IReadOnlyDictionary<string, Contact>> GetActiveByPhonesAsync(
         IReadOnlyCollection<Phone> phones, CancellationToken ct = default)
     {

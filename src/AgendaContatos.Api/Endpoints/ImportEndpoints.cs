@@ -45,6 +45,10 @@ internal static class ImportEndpoints
 
         var group = app.MapGroup("/api/imports").WithTags("Import");
 
+        group.MapGet("/", async (ImportReportService service, CancellationToken ct) =>
+                Results.Ok(await service.ListAsync(ct)))
+            .RequireAuthorization();
+
         group.MapGet("/{id:guid}", async (Guid id, ImportReportService service, CancellationToken ct) =>
             Results.Ok(await service.GetAsync(id, ct)));
 

@@ -22,6 +22,21 @@ public sealed record ImportIssueDto(
         issue.RawName, issue.RawEmail, issue.RawCountryCode, issue.RawPhoneNumber);
 }
 
+/// <summary>Linha da lista de relatorios: so contagens e metadados, sem os valores pessoais das linhas.</summary>
+public sealed record ImportReportSummaryDto(
+    Guid Id,
+    string? FileName,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    int TotalRows,
+    int Imported,
+    int OpenIssues)
+{
+    public static ImportReportSummaryDto From(ImportReport report) => new(
+        report.Id, report.FileName, report.CreatedAt, report.ExpiresAt,
+        report.TotalRows, report.Imported, report.Issues.Count(i => i.IsOpen));
+}
+
 public sealed record ImportReportDto(
     Guid Id,
     string? FileName,

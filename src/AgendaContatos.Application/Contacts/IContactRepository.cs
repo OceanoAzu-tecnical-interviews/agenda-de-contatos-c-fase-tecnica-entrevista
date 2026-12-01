@@ -13,6 +13,12 @@ public interface IContactRepository
     /// <summary>Existe contato ATIVO (nao excluido) com este telefone normalizado?</summary>
     Task<bool> ExistsActiveWithPhoneAsync(string normalizedPhone, CancellationToken ct = default);
 
+    /// <summary>Existe OUTRO contato ativo (id diferente) com este telefone? Usada na edicao.</summary>
+    Task<bool> ExistsOtherActiveWithPhoneAsync(string normalizedPhone, Guid exceptId, CancellationToken ct = default);
+
+    /// <summary>Contatos excluidos (lixeira), do excluido mais recentemente para o mais antigo.</summary>
+    Task<IReadOnlyList<Contact>> ListDeletedAsync(CancellationToken ct = default);
+
     /// <summary>
     /// Busca de uma vez os contatos ATIVOS que ocupam qualquer um dos telefones informados (usada na importacao,
     /// em vez de uma consulta por linha). A chave do resultado e <see cref="Phone.Normalized"/>.

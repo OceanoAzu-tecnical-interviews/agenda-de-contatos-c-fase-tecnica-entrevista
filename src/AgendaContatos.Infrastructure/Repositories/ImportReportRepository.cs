@@ -13,6 +13,9 @@ internal sealed class ImportReportRepository(AppDbContext db) : IImportReportRep
     public Task<ImportReport?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => db.ImportReports.Include(r => r.Issues).FirstOrDefaultAsync(r => r.Id == id, ct);
 
+    public async Task<IReadOnlyList<ImportReport>> ListAsync(CancellationToken ct = default)
+        => await db.ImportReports.AsNoTracking().Include(r => r.Issues).ToListAsync(ct);
+
     public void Remove(ImportReport report) => db.ImportReports.Remove(report);
 
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct = default)

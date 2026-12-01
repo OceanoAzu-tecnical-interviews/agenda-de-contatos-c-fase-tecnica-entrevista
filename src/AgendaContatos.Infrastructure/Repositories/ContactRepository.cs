@@ -24,6 +24,14 @@ internal sealed class ContactRepository(AppDbContext db) : IContactRepository
         => db.Contacts.AnyAsync(
             c => c.DeletedAt == null && (c.Phone.CountryCode + c.Phone.NationalNumber) == normalizedPhone, ct);
 
+    public Task<bool> ExistsOtherActiveWithPhoneAsync(string normalizedPhone, Guid exceptId, CancellationToken ct = default)
+        => db.Contacts.AnyAsync(
+            c => c.Id != exceptId && c.DeletedAt == null
+                 && (c.Phone.CountryCode + c.Phone.NationalNumber) == normalizedPhone, ct);
+
+    public async Task<IReadOnlyList<Contact>> ListDeletedAsync(CancellationToken ct = default)
+        => await db.Contacts.AsNoTracking().Where(c => c.DeletedAt != null).OrderByDescending(c => c.DeletedAt).ToListAsync(ct);
+
     public async Task<IReadOnlyDictionary<string, Contact>> GetActiveByPhonesAsync(
         IReadOnlyCollection<Phone> phones, CancellationToken ct = default)
     {

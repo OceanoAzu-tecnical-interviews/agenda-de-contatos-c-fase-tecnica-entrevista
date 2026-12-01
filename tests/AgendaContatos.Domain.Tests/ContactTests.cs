@@ -155,4 +155,43 @@ public class ContactTests
         Assert.Equal("Maria da Silva", contact.Name);
         Assert.Equal("maria@email.com", contact.Email);
     }
+
+    // ---------- Update ----------
+
+    [Fact]
+    public void Update_ChangesNameEmailAndPhone_WithTheSameNormalizationAsCreate()
+    {
+        var contact = NewContact();
+        var newPhone = Phone.Create("351", "912 345 678");
+
+        contact.Update("  Maria   Souza ", "MARIA.SOUZA@Email.com", newPhone);
+
+        Assert.Equal("Maria Souza", contact.Name);
+        Assert.Equal("maria.souza@email.com", contact.Email);
+        Assert.Equal(newPhone, contact.Phone);
+    }
+
+    [Theory]
+    [InlineData("", "maria@email.com")]
+    [InlineData("Maria", "sem-arroba")]
+    public void Update_WithInvalidNameOrEmail_IsRejectedAndKeepsTheOldData(string name, string email)
+    {
+        var contact = NewContact();
+
+        Assert.Throws<InvalidContactException>(() => contact.Update(name, email, Phone.Create("351", "912345678")));
+
+        Assert.Equal("Maria Silva", contact.Name);
+        Assert.Equal("maria@email.com", contact.Email);
+        Assert.Equal(DefaultPhone, contact.Phone);
+    }
+
+    [Fact]
+    public void Update_OfDeletedContact_IsRejected()
+    {
+        var contact = NewContact();
+        contact.Delete(Now);
+
+        Assert.Throws<InvalidContactOperationException>(() => contact.Update("Outro", "outro@email.com", DefaultPhone));
+        Assert.Equal("Maria Silva", contact.Name);
+    }
 }
