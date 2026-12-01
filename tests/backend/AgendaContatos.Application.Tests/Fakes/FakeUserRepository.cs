@@ -16,6 +16,9 @@ public sealed class FakeUserRepository : IUserRepository
     public Task<User?> GetByLoginAsync(string login, CancellationToken ct = default)
         => Task.FromResult(Items.FirstOrDefault(u => u.Login == login));
 
+    public Task<bool> ExistsByEmailAsync(string email, CancellationToken ct = default)
+        => Task.FromResult(Items.Any(u => u.Email == email));
+
     public Task AddAsync(User user, CancellationToken ct = default)
     {
         _pending.Add(user);
@@ -55,5 +58,11 @@ public sealed class FakeTokenIssuer : ITokenIssuer
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(1);
 
-    public AccessToken Issue(User user, DateTimeOffset now) => new($"token-for-{user.Login}", now + Lifetime);
+    public User? LastUser { get; private set; }
+
+    public AccessToken Issue(User user, DateTimeOffset now)
+    {
+        LastUser = user;
+        return new($"token-for-{user.Login}", now + Lifetime);
+    }
 }

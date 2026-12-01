@@ -22,7 +22,9 @@ public class SelectedPurgeServiceTests
     {
         _reports = new FakeImportReportRepository(_contacts);
         var hasher = new FakePasswordHasher();
-        new AdminSeeder(_users, hasher, _clock).EnsureAdminAsync("admin", Password).GetAwaiter().GetResult();
+        new UserSeeder(_users, hasher, _clock)
+            .EnsureAsync(new SeedUser("admin", Password, "Administrador", "admin@agenda.local", UserRole.Admin))
+            .GetAwaiter().GetResult();
         _service = new SelectedPurgeService(_contacts, _reports, _users, hasher);
     }
 

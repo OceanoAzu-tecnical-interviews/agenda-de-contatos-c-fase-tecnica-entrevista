@@ -15,6 +15,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     public const string AdminLogin = "admin";
     public const string AdminPassword = "Teste_Admin_123";
+    public const string ClientLogin = "cliente";
+    public const string ClientPassword = "Teste_Cliente_123";
 
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 1, 10, 12, 0, 0, TimeSpan.Zero));
 
@@ -29,6 +31,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Auth:AdminLogin", AdminLogin);
         builder.UseSetting("Auth:AdminPassword", AdminPassword);
+        builder.UseSetting("Auth:AdminEmail", "admin@agenda.local");
+        builder.UseSetting("Auth:ClientLogin", ClientLogin);
+        builder.UseSetting("Auth:ClientPassword", ClientPassword);
+        builder.UseSetting("Auth:ClientEmail", "cliente@agenda.local");
         builder.UseSetting("Auth:JwtKey", "chave-somente-para-testes-com-32-ou-mais-caracteres");
         builder.UseSetting("Purge:Enabled", "false"); // os testes chamam o PurgeService quando querem
         builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(Clock));
@@ -40,6 +46,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.ExecuteSqlRawAsync("DELETE FROM ImportReports"); // as linhas saem em cascata
         await db.Database.ExecuteSqlRawAsync("DELETE FROM Contacts");
+        // Mantem so os dois usuarios da semente; os que os testes cadastraram saem.
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM Users WHERE Login NOT IN ('admin', 'cliente')");
     }
 }
 
