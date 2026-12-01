@@ -33,13 +33,13 @@ O núcleo do problema são **regras de negócio sobre o telefone e sobre o ciclo
 ```text
 src/
   backend/    API em .NET: Domain, Application, Infrastructure, Api e a AgendaContatos.sln
-  frontend/   SPA Vue 3 (a mudança do frontend para cá vem em seguida)
+  frontend/   SPA Vue 3 + TypeScript (código e testes do Vitest juntos, com o próprio package.json)
 tests/
   backend/    testes xUnit de cada camada do backend
 docker-compose.yml, scripts/, .github/, global.json   (raiz: o que é do projeto todo)
 ```
 
-**Por que assim.** O repositório tem duas aplicações com ferramentas diferentes (.NET e Node). Separá-las por pasta deixa claro de quem é cada arquivo, e cada lado roda sozinho: `dotnet test src/backend/AgendaContatos.sln` não enxerga o Node, e `npm` não enxerga o .NET. O que é compartilhado (Compose, CI, smoke test, SDK fixado em `global.json`) fica na raiz porque une as duas partes. Antes, o backend ocupava `src/` e `tests/` na raiz e o frontend estava ao lado; a reorganização só moveu arquivos (o Git guarda como renomeação e o histórico continua), sem mudar comportamento.
+**Por que assim.** O repositório tem duas aplicações com ferramentas diferentes (.NET e Node). Separá-las por pasta deixa claro de quem é cada arquivo, e cada lado roda sozinho: `dotnet test src/backend/AgendaContatos.sln` não enxerga o Node, e `npm` não enxerga o .NET. O que é compartilhado (Compose, CI, smoke test, SDK fixado em `global.json`) fica na raiz porque une as duas partes. Antes, o backend ocupava `src/` e `tests/` na raiz e o frontend estava ao lado; a reorganização (backend na #35, frontend nesta) só moveu arquivos (o Git guarda como renomeação e o histórico continua), sem mudar comportamento.
 
 ## Arquitetura
 
@@ -150,10 +150,10 @@ docker compose down -v
 
 ### Frontend (desenvolvimento)
 
-Em `frontend/` (Vue 3 + TypeScript + Vite + PrimeVue + Pinia + Zod). Com a API no ar em `localhost:8080`:
+Em `src/frontend/` (Vue 3 + TypeScript + Vite + PrimeVue + Pinia + Zod). Com a API no ar em `localhost:8080`:
 
 ```bash
-cd frontend
+cd src/frontend
 npm ci
 npm run dev        # http://localhost:5173, /api repassado para a API (VITE_API_PROXY muda o destino)
 npm test           # Vitest

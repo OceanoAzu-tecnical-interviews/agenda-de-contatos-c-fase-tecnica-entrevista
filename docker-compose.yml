@@ -64,7 +64,7 @@ services:
   # Frontend: nginx serve a SPA e repassa /api para a API (mesma origem, sem CORS).
   web:
     build:
-      context: ./frontend
+      context: ./src/frontend
     depends_on:
       - api
     ports:
