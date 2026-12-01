@@ -4,6 +4,7 @@
 set -u
 
 API="${API_URL:-http://api:8080}"
+WEB="${WEB_URL:-http://web}"
 FAILS=0
 
 ok()   { echo "  [OK]   $1"; }
@@ -102,6 +103,12 @@ check "expurgo com senha errada (401)" "401" "$(code -X POST "$API/api/purge/sel
 check "contato continua na lixeira apos senha errada" "1" "$(curl -s -H "$AUTHH" "$API/api/contacts/trash" | grep -c "$EDIT_ID")"
 check "expurgo com a senha certa (200)" "200" "$(code -X POST "$API/api/purge/selected" -H "$AUTHH" -H "$JSON" -d "$PURGE_OK")"
 check "contato sumiu de vez (restaurar da 404)" "404" "$(code -X POST "$API/api/contacts/$EDIT_ID/restore")"
+
+# Frontend (nginx): serve a SPA, devolve index.html em rota do front e repassa /api para a API.
+check "frontend no ar (200)" "200" "$(code "$WEB/")"
+check "rota do front cai no index.html (200)" "200" "$(code "$WEB/login")"
+check "proxy /api funciona pelo frontend (200)" "200" "$(code "$WEB/api/countries")"
+check "proxy preserva o 401 sem token" "401" "$(code "$WEB/api/contacts/trash")"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "SMOKE TEST: TUDO OK"; exit 0; fi

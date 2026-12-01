@@ -9,8 +9,7 @@
     "types": ["vite/client"],
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": { "@/*": ["./src/*"] },
-    "baseUrl": "."
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "tests/**/*.ts", "vite.config.ts"]
 }

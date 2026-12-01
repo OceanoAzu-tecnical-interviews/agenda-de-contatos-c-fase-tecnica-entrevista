@@ -4,11 +4,17 @@ import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { ApiError } from '@/api/client'
-import * as authApi from '@/api/auth'
 import { createAppRouter } from '@/router'
 import LoginView from '@/views/LoginView.vue'
 
-vi.mock('@/api/auth')
+// Fabrica propria (sem vi.fn): o rastreio de chamadas do vitest nao entra no caminho do erro.
+const loginMock = vi.hoisted(() => ({ impl: (() => Promise.resolve()) as (...a: unknown[]) => Promise<unknown>, calls: [] as unknown[][] }))
+vi.mock('@/api/auth', () => ({
+  login: (...args: unknown[]) => {
+    loginMock.calls.push(args)
+    return loginMock.impl(...args)
+  },
+}))
 
 async function mountLogin() {
   sessionStorage.clear()
@@ -28,30 +34,34 @@ async function fill(wrapper: Awaited<ReturnType<typeof mountLogin>>['wrapper'], 
 }
 
 describe('tela de login', () => {
-  beforeEach(() => vi.mocked(authApi.login).mockReset())
+  beforeEach(() => {
+    loginMock.calls = []
+  })
 
   it('campos vazios mostram erro e nao chamam a API', async () => {
     const { wrapper } = await mountLogin()
 
     await fill(wrapper, '', '')
 
-    expect(authApi.login).not.toHaveBeenCalled()
+    expect(loginMock.calls).toHaveLength(0)
     expect(wrapper.text()).toContain('Informe o login')
     expect(wrapper.text()).toContain('Informe a senha')
   })
 
   it('credenciais certas entram e levam para a pagina inicial', async () => {
-    vi.mocked(authApi.login).mockResolvedValue({ token: 'jwt', expiresAt: new Date(Date.now() + 3600_000).toISOString() })
+    loginMock.impl = async () => ({ token: 'jwt', expiresAt: new Date(Date.now() + 3600_000).toISOString() })
     const { wrapper, router } = await mountLogin()
 
     await fill(wrapper, 'admin', 'Senha_Forte_1')
 
-    expect(authApi.login).toHaveBeenCalledWith('admin', 'Senha_Forte_1')
+    expect(loginMock.calls).toEqual([['admin', 'Senha_Forte_1']])
     expect(router.currentRoute.value.name).toBe('home')
   })
 
   it('credenciais erradas mostram a mensagem do servidor e continuam na tela', async () => {
-    vi.mocked(authApi.login).mockRejectedValue(new ApiError(401, 'Credenciais inválidas', 'Login ou senha inválidos.'))
+    loginMock.impl = async () => {
+      throw new ApiError(401, 'Credenciais inválidas', 'Login ou senha inválidos.')
+    }
     const { wrapper, router } = await mountLogin()
 
     await fill(wrapper, 'admin', 'errada')
@@ -61,7 +71,9 @@ describe('tela de login', () => {
   })
 
   it('API fora do ar mostra mensagem amigavel', async () => {
-    vi.mocked(authApi.login).mockRejectedValue(new ApiError(0, 'Sem conexão', 'Não foi possível falar com o servidor.'))
+    loginMock.impl = async () => {
+      throw new ApiError(0, 'Sem conexão', 'Não foi possível falar com o servidor.')
+    }
     const { wrapper } = await mountLogin()
 
     await fill(wrapper, 'admin', 'Senha_Forte_1')

@@ -109,7 +109,7 @@ Só precisa do **Docker** (com Compose). Não é preciso instalar .NET nem SQL S
 docker compose up --build
 ```
 
-Quando os logs mostrarem a API ouvindo, abra **http://localhost:8080/swagger** para testar os endpoints. O banco é criado, as migrations são aplicadas e os 245 países são carregados sozinhos.
+Quando os logs mostrarem a API ouvindo, abra **http://localhost:5173** (aplicação; entre com o admin do `.env`, veja [Autenticação](#autenticação)) ou **http://localhost:8080/swagger** para testar os endpoints. O banco é criado, as migrations são aplicadas e os 245 países são carregados sozinhos.
 
 Para **subir e testar numa linha só**, usando o teste de fumaça do próprio projeto (cria contato, recusa duplicado, recusa celular sem o 9, exclui, libera o número e recusa a restauração com telefone ocupado):
 
@@ -127,6 +127,7 @@ docker compose down -v
 
 | Detalhe | Valor |
 |---|---|
+| Aplicação (front) | `http://localhost:5173` (mude com `WEB_PORT`). O nginx do container serve a SPA e repassa `/api` para a API: mesma origem, **sem CORS** |
 | API | `http://localhost:8080` (mude com `API_PORT=9090 docker compose up --build`) |
 | Banco | SQL Server 2022 em volume Docker; não é exposto no host por padrão |
 | Senha do banco | `Dev_Only_Passw0rd!`, **só para demonstração**; troque com `MSSQL_SA_PASSWORD` (sem `;`) |
@@ -134,7 +135,20 @@ docker compose down -v
 | Mac com chip Apple | A imagem do SQL Server é `amd64` e roda emulada: o primeiro start é mais lento |
 | Container da API | Imagem multi-stage, roda como usuário sem privilégios |
 
-> O frontend ainda não existe; quando entrar, será mais um serviço neste mesmo Compose.
+### Frontend (desenvolvimento)
+
+Em `frontend/` (Vue 3 + TypeScript + Vite + PrimeVue + Pinia + Zod). Com a API no ar em `localhost:8080`:
+
+```bash
+cd frontend
+npm ci
+npm run dev        # http://localhost:5173, /api repassado para a API (VITE_API_PROXY muda o destino)
+npm test           # Vitest
+npm run typecheck
+npm run build
+```
+
+Nesta etapa: login (JWT), guarda de rotas e cliente HTTP que traduz o `ProblemDetails` da API. As telas de contatos, importação e lixeira entram nas próximas PRs. O token fica no `sessionStorage` (some ao fechar a aba) e a sessão cai sozinha quando ele vence.
 
 ### Rodar a API sem Compose (desenvolvimento)
 
@@ -177,13 +191,13 @@ Os testes de integração e de API sobem um **SQL Server real em container** (Te
 
 ### Integração contínua
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `main`, em dois jobs: `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
+O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `main`, em três jobs: `frontend` (tipos, testes e build do Vue), `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
 
 ## Tecnologias
 
 - Backend: C# e .NET 8, Minimal APIs, EF Core 8
 - Persistência: SQL Server (banco único)
-- Frontend: Vue 3 e PrimeVue, com Zod para validação de formulário *(pendente)*
+- Frontend: Vue 3, TypeScript, Vite, PrimeVue, Pinia e Zod (validação de formulário); nginx para servir e fazer proxy da API
 - Testes: xUnit e Testcontainers; teste de fumaça com `curl` dentro do Compose
 - Execução: Docker e Docker Compose
 
@@ -197,7 +211,9 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 | `xunit` | Testes | Testes unitários e de integração |
 | `Microsoft.AspNetCore.Mvc.Testing` | Api.Tests | Sobe a API inteira nos testes de ponta a ponta |
 | `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
-| `Zod` | Frontend *(pendente)* | Validação do formulário no navegador |
+| `Zod` | Frontend | Validação do formulário no navegador, espelhando as regras do backend |
+| `vue-router`, `pinia` | Frontend | Rotas com guarda de login; sessão (token) num store só |
+| `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão, do roteador e da tela de login |
 
 **Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio em `Application/Import/CsvParser.cs`), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
 
@@ -274,6 +290,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 - O expurgo apaga do banco da aplicação, mas **não** de backups do SQL Server: a retenção dos backups precisa ser compatível com a política de dados (fora do escopo deste teste).
 - O expurgo é um `DELETE` único por tabela, suficiente para este volume; com milhões de linhas valeria apagar em lotes.
 - Autenticação básica de propósito: **sem limite de tentativas de login nem bloqueio de conta, sem troca de senha e sem papéis** (todo usuário logado pode tudo). Em produção valeria um provedor de identidade. Também sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
+- Frontend: o token JWT fica no `sessionStorage`; um XSS poderia lê-lo (cookie `HttpOnly` com sessão no servidor seria mais robusto, mas foge do escopo). O nginx envia CSP restritiva e demais cabeçalhos básicos.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 
 ## Uso de IA

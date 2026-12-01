@@ -38,7 +38,9 @@ describe('sessao', () => {
   })
 
   it('login com erro mantem deslogada e repassa o erro', async () => {
-    vi.mocked(authApi.login).mockRejectedValue(new ApiError(401, 'Credenciais inválidas', 'Login ou senha inválidos.'))
+    vi.mocked(authApi.login).mockImplementation(async () => {
+      throw new ApiError(401, 'Credenciais inválidas', 'Login ou senha inválidos.')
+    })
     const session = useSessionStore()
 
     await expect(session.login('admin', 'errada')).rejects.toMatchObject({ status: 401 })

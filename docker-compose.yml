@@ -2,7 +2,7 @@
 #
 #   docker compose up --build
 #
-# Depois abra http://localhost:8080/swagger
+# Depois abra http://localhost:5173 (aplicacao) ou http://localhost:8080/swagger (API)
 #
 # Sobe E testa numa linha so (roda o smoke test e termina com o codigo do teste):
 #
@@ -13,6 +13,7 @@
 # Variaveis opcionais (valores padrao entre parenteses), em um arquivo .env ou no shell
 # (modelo pronto: cp .env-local-examples .env):
 #   API_PORT         porta da API no host (8080)
+#   WEB_PORT         porta da aplicacao (frontend) no host (5173)
 #   MSSQL_SA_PASSWORD  senha do SQL Server (uma senha de DESENVOLVIMENTO; troque fora da demo).
 #                      Nao use ";" na senha: ela entra na connection string.
 #   AUTH_ADMIN_LOGIN / AUTH_ADMIN_PASSWORD  administrador criado na subida (admin / senha de demonstracao)
@@ -60,17 +61,28 @@ services:
     ports:
       - "${API_PORT:-8080}:8080"
 
+  # Frontend: nginx serve a SPA e repassa /api para a API (mesma origem, sem CORS).
+  web:
+    build:
+      context: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-5173}:80"
+
   # Teste de fumaca: so existe com --profile smoke, entao nao sobe no "docker compose up" normal.
   smoke:
     profiles: ["smoke"]
     image: curlimages/curl:8.11.1
     depends_on:
       - api
+      - web
     volumes:
       - ./scripts/smoke.sh:/smoke.sh:ro
     entrypoint: ["sh", "/smoke.sh"]
     environment:
       API_URL: http://api:8080
+      WEB_URL: http://web
       AUTH_ADMIN_LOGIN: ${AUTH_ADMIN_LOGIN:-admin}
       AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}
 
