@@ -3,33 +3,36 @@ using AgendaContatos.Application.Purge;
 namespace AgendaContatos.Api;
 
 /// <summary>
-/// Dispara o expurgo ao subir e depois a cada <c>Purge:IntervalHours</c> (padrao 24 h). Uma falha so e registrada
-/// e tentada de novo no proximo ciclo: o expurgo nunca derruba a API. Os logs trazem apenas CONTAGENS, nunca dados pessoais.
+/// Expurgo diario: roda ao subir (cobre o caso de a aplicacao ter ficado fora do ar no horario; e seguro porque o
+/// expurgo e idempotente) e depois todo dia em <c>Purge:RunAtLocalTime</c> (padrao 00:00) no fuso <c>Purge:TimeZone</c>
+/// (padrao America/Sao_Paulo). Uma falha so e registrada e tentada de novo no proximo ciclo: o expurgo nunca derruba a API.
+/// Os logs trazem apenas CONTAGENS, nunca dados pessoais.
 /// </summary>
 internal sealed class PurgeHostedService(
-    IServiceScopeFactory scopes, IConfiguration configuration, ILogger<PurgeHostedService> logger) : BackgroundService
+    IServiceScopeFactory scopes, IConfiguration configuration, TimeProvider clock, ILogger<PurgeHostedService> logger)
+    : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var hours = Math.Max(1, configuration.GetValue("Purge:IntervalHours", 24));
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(hours));
+        // Configuracao errada derruba a subida com mensagem clara, em vez de o expurgo nunca rodar em silencio.
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(configuration.GetValue("Purge:TimeZone", "America/Sao_Paulo")!);
+        var runAt = TimeOnly.ParseExact(configuration.GetValue("Purge:RunAtLocalTime", "00:00")!, "HH:mm");
 
-        do
+        while (!stoppingToken.IsCancellationRequested)
         {
             await RunOnceAsync(stoppingToken);
-        }
-        while (await WaitNextAsync(timer, stoppingToken));
-    }
 
-    private static async Task<bool> WaitNextAsync(PeriodicTimer timer, CancellationToken ct)
-    {
-        try
-        {
-            return await timer.WaitForNextTickAsync(ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
+            var next = PurgeSchedule.NextRun(clock.GetUtcNow(), zone, runAt);
+            logger.LogInformation("Proximo expurgo em {Next:u} (UTC).", next);
+
+            try
+            {
+                await Task.Delay(next - clock.GetUtcNow(), clock, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // desligando a aplicacao
+            }
         }
     }
 
