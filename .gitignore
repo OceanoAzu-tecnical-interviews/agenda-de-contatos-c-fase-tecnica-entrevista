@@ -484,5 +484,5 @@ $RECYCLE.BIN/
 *.swp
 
 # Frontend (build)
-frontend/dist/
-frontend/.vitest/
+src/frontend/dist/
+src/frontend/.vitest/
