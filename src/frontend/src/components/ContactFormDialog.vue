@@ -7,10 +7,20 @@ import Select from 'primevue/select'
 import { computed, reactive, ref } from 'vue'
 import { createContact, updateContact } from '@/api/contacts'
 import { ApiError } from '@/api/client'
-import type { Contact, Country } from '@/api/types'
+import type { Contact, ContactInput, Country } from '@/api/types'
 import { validateContact, type ContactErrors, type ContactField } from '@/validation/contact'
 
-const props = defineProps<{ contact: Contact | null; countries: Country[] }>()
+const props = defineProps<{
+  contact: Contact | null
+  countries: Country[]
+  /** Valores iniciais de um contato que ainda nao existe (linha de relatorio de importacao). */
+  prefill?: Partial<ContactInput>
+  /** Como gravar. Sem isso: cria ou edita o contato. A importacao grava pela rota do relatorio. */
+  save?: (input: ContactInput) => Promise<unknown>
+  title?: string
+  /** "Padrao esperado" de cada campo (name, email, countryCode, phoneNumber), mostrado sob o campo. */
+  hints?: Record<string, string>
+}>()
 const emit = defineEmits<{ saved: [contact: Contact]; close: [] }>()
 
 const BRAZIL = 'BR'
@@ -22,15 +32,16 @@ const knownCodes = computed(() => (props.countries.length ? new Set(props.countr
 
 /** O DDI nao e unico ("1" e de varios paises); na edicao escolhemos o primeiro pais com o DDI do contato. */
 function initialIso(): string {
-  if (!props.contact) return BRAZIL
-  return props.countries.find((c) => c.countryCode === props.contact!.countryCode)?.iso2 ?? BRAZIL
+  const code = props.contact?.countryCode ?? props.prefill?.countryCode
+  if (!code) return BRAZIL
+  return props.countries.find((c) => c.countryCode === code)?.iso2 ?? BRAZIL
 }
 
 const form = reactive({
-  name: props.contact?.name ?? '',
-  email: props.contact?.email ?? '',
+  name: props.contact?.name ?? props.prefill?.name ?? '',
+  email: props.contact?.email ?? props.prefill?.email ?? '',
   iso: initialIso(),
-  phoneNumber: props.contact?.nationalNumber ?? '',
+  phoneNumber: props.contact?.nationalNumber ?? props.prefill?.phoneNumber ?? '',
 })
 const errors = ref<ContactErrors>({})
 const formError = ref('')
@@ -65,10 +76,12 @@ async function submit() {
 
   saving.value = true
   try {
-    const saved = props.contact
-      ? await updateContact(props.contact.id, result.values)
-      : await createContact(result.values)
-    emit('saved', saved)
+    const saved = props.save
+      ? await props.save(result.values)
+      : props.contact
+        ? await updateContact(props.contact.id, result.values)
+        : await createContact(result.values)
+    emit('saved', saved as Contact)
   } catch (e) {
     showServerError(e)
   } finally {
@@ -97,7 +110,7 @@ function showServerError(e: unknown) {
     :visible="true"
     modal
     append-to="self"
-    :header="contact ? 'Editar contato' : 'Novo contato'"
+    :header="title ?? (contact ? 'Editar contato' : 'Novo contato')"
     :style="{ width: '28rem', maxWidth: '95vw' }"
     :closable="!saving"
     @update:visible="emit('close')"
@@ -109,12 +122,14 @@ function showServerError(e: unknown) {
         <label for="contact-name">Nome</label>
         <InputText id="contact-name" v-model="form.name" name="name" autocomplete="off" :invalid="!!errors.name" fluid />
         <small v-if="errors.name" class="error">{{ errors.name }}</small>
+        <small v-else-if="hints?.name" class="hint">{{ hints.name }}</small>
       </div>
 
       <div class="field">
         <label for="contact-email">E-mail</label>
         <InputText id="contact-email" v-model="form.email" name="email" type="email" autocomplete="off" :invalid="!!errors.email" fluid />
         <small v-if="errors.email" class="error">{{ errors.email }}</small>
+        <small v-else-if="hints?.email" class="hint">{{ hints.email }}</small>
       </div>
 
       <div class="field">
@@ -131,6 +146,7 @@ function showServerError(e: unknown) {
           fluid
         />
         <small v-if="errors.countryCode" class="error">{{ errors.countryCode }}</small>
+        <small v-else-if="hints?.countryCode" class="hint">{{ hints.countryCode }}</small>
       </div>
 
       <div class="field">
@@ -146,6 +162,7 @@ function showServerError(e: unknown) {
           fluid
         />
         <small v-if="errors.phoneNumber" class="error">{{ errors.phoneNumber }}</small>
+        <small v-else-if="hints?.phoneNumber" class="hint">{{ hints.phoneNumber }}</small>
         <small v-else class="hint">Brasil: DDD + número, sem o +55. Outros países: só o número local.</small>
       </div>
 

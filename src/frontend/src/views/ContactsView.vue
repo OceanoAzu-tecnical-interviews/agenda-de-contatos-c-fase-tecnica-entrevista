@@ -5,19 +5,15 @@ import DataTable from 'primevue/datatable'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { ApiError } from '@/api/client'
 import { deleteContact, listContacts } from '@/api/contacts'
 import { listCountries } from '@/api/countries'
 import type { Contact, Country } from '@/api/types'
+import AppHeader from '@/components/AppHeader.vue'
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue'
 import ContactFormDialog from '@/components/ContactFormDialog.vue'
 import { filterContacts } from '@/contacts/filter'
 import { formatPhone } from '@/format/phone'
-import { useSessionStore } from '@/stores/session'
-
-const session = useSessionStore()
-const router = useRouter()
 
 const contacts = ref<Contact[]>([])
 const countries = ref<Country[]>([])
@@ -79,21 +75,16 @@ async function confirmDelete() {
   }
 }
 
-function logout() {
-  session.logout()
-  router.replace({ name: 'login' })
-}
-
 onMounted(load)
 </script>
 
 <template>
   <main class="page">
+    <AppHeader />
     <header class="top">
       <h1>Contatos</h1>
       <div class="top-actions">
         <Button label="Novo contato" icon="pi pi-plus" data-testid="new-contact" @click="openNew" />
-        <Button label="Sair" icon="pi pi-sign-out" severity="secondary" text data-testid="logout" @click="logout" />
       </div>
     </header>
 
