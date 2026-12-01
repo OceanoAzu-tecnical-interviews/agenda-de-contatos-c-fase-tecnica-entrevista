@@ -26,18 +26,18 @@ jobs:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore src/backend/AgendaContatos.sln
 
       # As migrations sao geradas pelo EF; nao se reformata codigo gerado.
       - name: Verificar formatacao
-        run: dotnet format AgendaContatos.sln --no-restore --verify-no-changes --exclude src/AgendaContatos.Infrastructure/Persistence/Migrations
+        run: dotnet format src/backend/AgendaContatos.sln --no-restore --verify-no-changes --exclude src/backend/AgendaContatos.Infrastructure/Persistence/Migrations
 
       - name: Build
-        run: dotnet build --no-restore -c Release
+        run: dotnet build src/backend/AgendaContatos.sln --no-restore -c Release
 
       # Inclui os testes de integracao: o runner ja tem Docker para o Testcontainers subir o SQL Server.
       - name: Testes
-        run: dotnet test --no-build -c Release --logger "trx;LogFileName=resultados.trx" --results-directory TestResults
+        run: dotnet test src/backend/AgendaContatos.sln --no-build -c Release --logger "trx;LogFileName=resultados.trx" --results-directory TestResults
 
       - name: Publicar resultados dos testes
         if: always()

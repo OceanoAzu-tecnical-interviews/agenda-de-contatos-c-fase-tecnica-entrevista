@@ -1,5 +1,5 @@
 # Build com contexto na RAIZ do repositorio:
-#   docker build -f src/AgendaContatos.Api/Dockerfile .
+#   docker build -f src/backend/AgendaContatos.Api/Dockerfile .
 # (o docker-compose.yml ja faz isso).
 
 # ---- build ----
@@ -8,14 +8,14 @@ WORKDIR /src
 
 # Copia so os .csproj primeiro: o restore fica em cache enquanto as dependencias nao mudam.
 COPY global.json ./
-COPY src/AgendaContatos.Domain/*.csproj src/AgendaContatos.Domain/
-COPY src/AgendaContatos.Application/*.csproj src/AgendaContatos.Application/
-COPY src/AgendaContatos.Infrastructure/*.csproj src/AgendaContatos.Infrastructure/
-COPY src/AgendaContatos.Api/*.csproj src/AgendaContatos.Api/
-RUN dotnet restore src/AgendaContatos.Api
+COPY src/backend/AgendaContatos.Domain/*.csproj src/backend/AgendaContatos.Domain/
+COPY src/backend/AgendaContatos.Application/*.csproj src/backend/AgendaContatos.Application/
+COPY src/backend/AgendaContatos.Infrastructure/*.csproj src/backend/AgendaContatos.Infrastructure/
+COPY src/backend/AgendaContatos.Api/*.csproj src/backend/AgendaContatos.Api/
+RUN dotnet restore src/backend/AgendaContatos.Api
 
-COPY src/ src/
-RUN dotnet publish src/AgendaContatos.Api -c Release -o /app --no-restore
+COPY src/backend/ src/backend/
+RUN dotnet publish src/backend/AgendaContatos.Api -c Release -o /app --no-restore
 
 # ---- runtime ----
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime

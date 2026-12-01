@@ -28,6 +28,19 @@ O núcleo do problema são **regras de negócio sobre o telefone e sobre o ciclo
 - **Restauração com conflito.** Se, enquanto o contato estava excluído, outro contato ativo ocupou o número, a restauração exige informar um telefone novo (HTTP 409 com mensagem para o formulário).
 - **O front nunca é a autoridade.** O formulário valida a forma (Zod) para dar resposta imediata; a API valida de novo e devolve o campo que falhou.
 
+## Estrutura do repositório
+
+```text
+src/
+  backend/    API em .NET: Domain, Application, Infrastructure, Api e a AgendaContatos.sln
+  frontend/   SPA Vue 3 (a mudança do frontend para cá vem em seguida)
+tests/
+  backend/    testes xUnit de cada camada do backend
+docker-compose.yml, scripts/, .github/, global.json   (raiz: o que é do projeto todo)
+```
+
+**Por que assim.** O repositório tem duas aplicações com ferramentas diferentes (.NET e Node). Separá-las por pasta deixa claro de quem é cada arquivo, e cada lado roda sozinho: `dotnet test src/backend/AgendaContatos.sln` não enxerga o Node, e `npm` não enxerga o .NET. O que é compartilhado (Compose, CI, smoke test, SDK fixado em `global.json`) fica na raiz porque une as duas partes. Antes, o backend ocupava `src/` e `tests/` na raiz e o frontend estava ao lado; a reorganização só moveu arquivos (o Git guarda como renomeação e o histórico continua), sem mudar comportamento.
+
 ## Arquitetura
 
 ```text
@@ -169,7 +182,7 @@ docker run -d --name agenda-sql -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Dev_Only_
 2. Inicie a API. Em `Development` ela aplica as migrations sozinha:
 
 ```bash
-dotnet run --project src/AgendaContatos.Api
+dotnet run --project src/backend/AgendaContatos.Api
 ```
 
 3. Abra o Swagger (porta em `launchSettings.json`, por padrão `http://localhost:5037/swagger`).
@@ -177,7 +190,7 @@ dotnet run --project src/AgendaContatos.Api
 ### Rodar os testes
 
 ```bash
-dotnet test
+dotnet test src/backend/AgendaContatos.sln
 ```
 
 Os testes de integração e de API sobem um **SQL Server real em container** (Testcontainers), por isso precisam do Docker. O índice único filtrado se comporta diferente em SQLite ou em banco em memória, então testar contra o banco real é o que prova a regra.
