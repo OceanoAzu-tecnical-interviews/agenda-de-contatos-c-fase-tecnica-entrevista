@@ -13,6 +13,9 @@ public interface IImportReportRepository
     /// <summary>Carrega o relatorio com as linhas. Nao verifica expiracao: quem chama decide.</summary>
     Task<ImportReport?> GetByIdAsync(Guid id, CancellationToken ct = default);
 
+    /// <summary>Todos os relatorios (com as linhas, para contar as abertas), inclusive vencidos: quem chama filtra.</summary>
+    Task<IReadOnlyList<ImportReport>> ListAsync(CancellationToken ct = default);
+
     /// <summary>Marca para exclusao (as linhas saem junto, em cascata).</summary>
     void Remove(ImportReport report);
 

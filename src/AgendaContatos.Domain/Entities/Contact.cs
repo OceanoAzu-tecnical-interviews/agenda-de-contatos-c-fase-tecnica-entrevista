@@ -41,6 +41,25 @@ public sealed class Contact
         };
     }
 
+    /// <summary>
+    /// Edita nome, e-mail e telefone com a mesma normalizacao do cadastro. So contato ativo: o excluido
+    /// fica congelado ate ser restaurado ou expurgado. Valida tudo antes de alterar (nada muda se falhar).
+    /// </summary>
+    public void Update(string name, string email, Phone phone)
+    {
+        ArgumentNullException.ThrowIfNull(phone);
+
+        if (IsDeleted)
+            throw new InvalidContactOperationException("Contato excluído não pode ser editado; restaure-o primeiro.");
+
+        var normalizedName = NameNormalizer.Normalize(name);
+        var normalizedEmail = EmailNormalizer.Normalize(email);
+
+        Name = normalizedName;
+        Email = normalizedEmail;
+        Phone = phone;
+    }
+
     public void Delete(DateTimeOffset now)
     {
         if (IsDeleted)

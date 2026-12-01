@@ -58,6 +58,9 @@ A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP ne
 | `GET /api/imports/{id}` | Relatório de erros da importação, com dicas por campo | 200, 404 |
 | `PUT /api/imports/{id}/issues/{issueId}` | Corrige a linha inteira e a transforma em contato | 200, 400, 404, 409, 422 |
 | `DELETE /api/imports/{id}` | Descarta o relatório | 204, 404 |
+| `PUT /api/contacts/{id}` | Edita nome, e-mail e telefone de contato **ativo** (mesmas regras do cadastro). 🔒 token | 200, 400, 401, 404, 409, 422 |
+| `GET /api/contacts/trash` | Lixeira: contatos excluídos, o mais recente primeiro. 🔒 token | 200, 401 |
+| `GET /api/imports` | Relatórios de importação ainda válidos (só contagens, sem dados pessoais). 🔒 token | 200, 401 |
 | `POST /api/auth/login` | Troca login e senha por um token JWT (1 h) | 200, 401 |
 | `GET /api/auth/me` | Quem sou eu (exige token) | 200, 401 |
 
@@ -257,7 +260,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
 | Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
 | Expurgo | Job em segundo plano (`PurgeHostedService`): roda ao subir (cobre o caso de a aplicação estar fora do ar no horário) e **todo dia às 00:00 de Brasília** (`Purge:RunAtLocalTime`, `Purge:TimeZone`; `Purge:Enabled=false` desliga). Apaga fisicamente contatos excluídos há **mais de** 30 dias e relatórios de importação vencidos | Sem esse apagamento, "excluir" seria só esconder o dado pessoal para sempre (LGPD: eliminar quando a finalidade acaba). É idempotente e não bloqueia a restauração: o expurgo só vale onde a restauração já é impossível. O log traz só contagens, nunca dados pessoais |
-| Autenticação | Usuários na tabela `Users`, admin criado na subida, login que devolve JWT de 1 h. As rotas que alteram dados fora da regra normal (edição e exclusão antecipada) serão as protegidas | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados" |
+| Autenticação | Usuários na tabela `Users`, admin criado na subida, login que devolve JWT de 1 h. Protegidas (🔒): edição de contato, lixeira, lista de relatórios e (próxima etapa) a exclusão antecipada. Cadastro, lista, importação, excluir e restaurar seguem abertos | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados" |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
 

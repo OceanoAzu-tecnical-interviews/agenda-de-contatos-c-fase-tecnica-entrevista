@@ -81,6 +81,18 @@ check "rota protegida sem token (401)" "401" "$(code "$API/api/auth/me")"
 check "rota protegida com token (200)" "200" "$(code -H "Authorization: Bearer $TOKEN" "$API/api/auth/me")"
 check "token adulterado e recusado (401)" "401" "$(code -H "Authorization: Bearer ${TOKEN}x" "$API/api/auth/me")"
 
+AUTHH="Authorization: Bearer $TOKEN"
+check "editar sem token (401)" "401" "$(code -X PUT "$API/api/contacts/$ID" -H "$JSON" -d "$(BODY Maria maria@email.com "$PHONE")")"
+check "lixeira sem token (401)" "401" "$(code "$API/api/contacts/trash")"
+check "relatorios sem token (401)" "401" "$(code "$API/api/imports")"
+# Contato novo e ativo: o $ID dos passos anteriores ja foi excluido (editar excluido da 422).
+EDIT_PHONE="119$(date +%s | tail -c 9)"
+R=$(curl -s -w "\n%{http_code}" -X POST "$API/api/contacts" -H "$JSON" -d "$(BODY Ana ana@email.com "$EDIT_PHONE")")
+EDIT_ID=$(echo "$R" | head -n1 | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+check "editar com token (200)" "200" "$(code -X PUT "$API/api/contacts/$EDIT_ID" -H "$AUTHH" -H "$JSON" -d "$(BODY "Ana Souza" ana@email.com "$EDIT_PHONE")")"
+check "lixeira com token (200)" "200" "$(code -H "$AUTHH" "$API/api/contacts/trash")"
+check "relatorios com token (200)" "200" "$(code -H "$AUTHH" "$API/api/imports")"
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "SMOKE TEST: TUDO OK"; exit 0; fi
 echo "SMOKE TEST: $FAILS verificacao(oes) falharam"; exit 1
