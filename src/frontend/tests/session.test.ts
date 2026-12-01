@@ -16,6 +16,8 @@ describe('sessao', () => {
     vi.useFakeTimers()
     vi.setSystemTime(NOW)
     vi.mocked(authApi.login).mockReset()
+    vi.mocked(authApi.me).mockReset()
+    vi.mocked(authApi.me).mockResolvedValue({ login: 'admin', name: 'Administrador', role: 'Admin' })
   })
   afterEach(() => vi.useRealTimers())
 
@@ -97,5 +99,73 @@ describe('sessao', () => {
     expect(session.isAuthenticated).toBe(false)
     expect(session.token).toBeNull()
     expect(sessionStorage.getItem('agenda.session')).toBeNull()
+  })
+
+  // ---------- Perfil (nome e papel) ----------
+
+  it('depois do login busca nome e papel em /api/auth/me', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'jwt', expiresAt: inOneHour })
+    const session = useSessionStore()
+
+    await session.login('admin', 'senha')
+
+    expect(session.name).toBe('Administrador')
+    expect(session.role).toBe('Admin')
+    expect(session.isAdmin).toBe(true)
+  })
+
+  it('o cliente nao e admin', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'jwt', expiresAt: inOneHour })
+    vi.mocked(authApi.me).mockResolvedValue({ login: 'cliente', name: 'Cliente Demo', role: 'Client' })
+    const session = useSessionStore()
+
+    await session.login('cliente', 'senha')
+
+    expect(session.role).toBe('Client')
+    expect(session.isAdmin).toBe(false)
+  })
+
+  it('nome e papel sobrevivem ao F5', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'jwt', expiresAt: inOneHour })
+    await useSessionStore().login('admin', 'senha')
+
+    setActivePinia(createPinia())
+    const reloaded = useSessionStore()
+
+    expect(reloaded.name).toBe('Administrador')
+    expect(reloaded.isAdmin).toBe(true)
+  })
+
+  it('sessao antiga, sem perfil guardado, continua valendo mas sem papel (nao e admin)', () => {
+    sessionStorage.setItem('agenda.session', JSON.stringify({ token: 'jwt', expiresAt: inOneHour }))
+
+    setActivePinia(createPinia())
+    const session = useSessionStore()
+
+    expect(session.isAuthenticated).toBe(true)
+    expect(session.isAdmin).toBe(false)
+    expect(session.role).toBeNull()
+  })
+
+  it('se /me falhar, o login nao vale: nada fica guardado', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ token: 'jwt', expiresAt: inOneHour })
+    vi.mocked(authApi.me).mockImplementation(async () => {
+      throw new ApiError(500, 'Erro', 'falhou')
+    })
+    const session = useSessionStore()
+
+    await expect(session.login('admin', 'senha')).rejects.toMatchObject({ status: 500 })
+
+    expect(session.isAuthenticated).toBe(false)
+    expect(sessionStorage.getItem('agenda.session')).toBeNull()
+  })
+
+  it('um papel desconhecido guardado vira "sem papel"', () => {
+    sessionStorage.setItem('agenda.session', JSON.stringify({ token: 'jwt', expiresAt: inOneHour, name: 'X', role: 'Root' }))
+
+    setActivePinia(createPinia())
+
+    expect(useSessionStore().role).toBeNull()
+    expect(useSessionStore().isAdmin).toBe(false)
   })
 })
