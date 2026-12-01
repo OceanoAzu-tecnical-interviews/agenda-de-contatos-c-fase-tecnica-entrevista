@@ -35,6 +35,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.ExecuteSqlRawAsync("DELETE FROM ImportReports"); // as linhas saem em cascata
         await db.Database.ExecuteSqlRawAsync("DELETE FROM Contacts");
+        await db.Database.ExecuteSqlRawAsync("DELETE FROM Users");
     }
 
     public async Task DisposeAsync()
