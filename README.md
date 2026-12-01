@@ -226,7 +226,7 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 | `xunit` | Testes | Testes unitários e de integração |
 | `Microsoft.AspNetCore.Mvc.Testing` | Api.Tests | Sobe a API inteira nos testes de ponta a ponta |
 | `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
-| `Zod` | Frontend | Validação do formulário de login no navegador (limites do backend); as regras do contato ficaram em TypeScript puro, porque são regras de caractere a caractere (e-mail, DDD) que um schema declarativo deixaria mais confusas |
+| `Zod` | Frontend | Validação dos formulários no navegador: login (limites do backend) e contato (nome e e-mail normalizados com `transform`; DDI e telefone conferidos juntos com `superRefine`, pois a regra do telefone depende do DDI) |
 | `vue-router`, `pinia` | Frontend | Rotas com guarda de login; sessão (token) num store só |
 | `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão, do roteador e da tela de login |
 

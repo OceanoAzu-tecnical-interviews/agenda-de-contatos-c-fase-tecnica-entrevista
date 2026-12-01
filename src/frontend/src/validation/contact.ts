@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { ContactInput } from '@/api/types'
 
 /**
@@ -87,49 +88,75 @@ function validateBrazilian(national: string): string | null {
 }
 
 /**
+ * Schema Zod do contato. Nome e e-mail sao normalizados (transform) e telefone/DDI sao conferidos juntos
+ * (superRefine), porque a regra do telefone depende do DDI.
  * @param knownCountryCodes DDIs que a API conhece (de /api/countries). Se ainda nao carregou, so o formato e conferido.
  */
-export function validateContact(input: ContactInput, knownCountryCodes?: ReadonlySet<string>): ContactValidation {
-  const errors: ContactErrors = {}
-
-  const name = normalizeName(input.name)
-  if ('error' in name) errors.name = name.error
-
-  const email = normalizeEmail(input.email)
-  if ('error' in email) errors.email = email.error
-
-  const country = digitsOf(input.countryCode)
-  const countryFormatOk = country.length >= 1 && country.length <= 3 && country[0] !== '0'
-  if (!countryFormatOk) {
-    errors.countryCode = 'Código de país inválido: use de 1 a 3 dígitos, sem zero à esquerda.'
-  } else if (knownCountryCodes && !knownCountryCodes.has(country)) {
-    errors.countryCode = `Código de país '${country}' não existe.`
-  }
-
-  // O telefone depende do DDI (regras do Brasil x demais); sem um DDI de formato valido nao ha como julgar.
-  if (countryFormatOk) {
-    const national = digitsOf(input.phoneNumber)
-    if (national.length === 0) {
-      errors.phoneNumber = 'O número de telefone deve conter dígitos.'
-    } else if (country === '55') {
-      const problem = validateBrazilian(national)
-      if (problem) errors.phoneNumber = problem
-    } else {
-      const total = country.length + national.length
-      if (total < PHONE_MIN_TOTAL || total > PHONE_MAX_TOTAL) {
-        errors.phoneNumber = `Telefone deve ter entre ${PHONE_MIN_TOTAL} e ${PHONE_MAX_TOTAL} dígitos no total.`
+function contactSchema(knownCountryCodes?: ReadonlySet<string>) {
+  const fromNormalizer = (normalize: (raw: string) => { value: string } | { error: string }) =>
+    z.string().transform((raw, ctx) => {
+      const result = normalize(raw)
+      if ('error' in result) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: result.error })
+        return z.NEVER
       }
-    }
-  }
+      return result.value
+    })
 
-  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  return z
+    .object({
+      name: fromNormalizer(normalizeName),
+      email: fromNormalizer(normalizeEmail),
+      countryCode: z.string(),
+      phoneNumber: z.string(),
+    })
+    .superRefine((value, ctx) => {
+      const country = digitsOf(value.countryCode)
+      const countryFormatOk = country.length >= 1 && country.length <= 3 && country[0] !== '0'
+      const issue = (path: ContactField, message: string) =>
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
+
+      if (!countryFormatOk) {
+        issue('countryCode', 'Código de país inválido: use de 1 a 3 dígitos, sem zero à esquerda.')
+        return // sem DDI de formato valido nao ha como julgar o telefone
+      }
+      if (knownCountryCodes && !knownCountryCodes.has(country)) {
+        issue('countryCode', `Código de país '${country}' não existe.`)
+      }
+
+      const national = digitsOf(value.phoneNumber)
+      if (national.length === 0) return issue('phoneNumber', 'O número de telefone deve conter dígitos.')
+
+      if (country === '55') {
+        const problem = validateBrazilian(national)
+        if (problem) issue('phoneNumber', problem)
+      } else {
+        const total = country.length + national.length
+        if (total < PHONE_MIN_TOTAL || total > PHONE_MAX_TOTAL) {
+          issue('phoneNumber', `Telefone deve ter entre ${PHONE_MIN_TOTAL} e ${PHONE_MAX_TOTAL} dígitos no total.`)
+        }
+      }
+    })
+}
+
+export function validateContact(input: ContactInput, knownCountryCodes?: ReadonlySet<string>): ContactValidation {
+  const parsed = contactSchema(knownCountryCodes).safeParse(input)
+
+  if (!parsed.success) {
+    const errors: ContactErrors = {}
+    for (const issue of parsed.error.issues) {
+      const key = issue.path[0] as ContactField
+      errors[key] ??= issue.message
+    }
+    return { ok: false, errors }
+  }
 
   return {
     ok: true,
     values: {
-      name: (name as { value: string }).value,
-      email: (email as { value: string }).value,
-      countryCode: country,
+      name: parsed.data.name,
+      email: parsed.data.email,
+      countryCode: digitsOf(parsed.data.countryCode),
       phoneNumber: input.phoneNumber.trim(),
     },
   }
