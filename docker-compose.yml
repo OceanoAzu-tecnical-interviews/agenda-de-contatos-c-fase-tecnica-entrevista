@@ -15,6 +15,8 @@
 #   API_PORT         porta da API no host (8080)
 #   MSSQL_SA_PASSWORD  senha do SQL Server (uma senha de DESENVOLVIMENTO; troque fora da demo).
 #                      Nao use ";" na senha: ela entra na connection string.
+#   AUTH_ADMIN_LOGIN / AUTH_ADMIN_PASSWORD  administrador criado na subida (admin / senha de demonstracao)
+#   AUTH_JWT_KEY       chave que assina os tokens JWT (minimo 32 caracteres)
 
 name: agenda-contatos
 
@@ -50,6 +52,11 @@ services:
       Database__MigrateOnStartup: "true"
       # Swagger ligado para o contratante testar sem ferramenta extra.
       Swagger__Enabled: "true"
+      # Administrador criado na subida (nao ha cadastro aberto) e chave que assina os tokens JWT.
+      # Os padroes sao SO de demonstracao: defina AUTH_* no .env (veja .env-local-examples) e troque fora daqui.
+      Auth__AdminLogin: ${AUTH_ADMIN_LOGIN:-admin}
+      Auth__AdminPassword: ${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}
+      Auth__JwtKey: ${AUTH_JWT_KEY:-dev-only-chave-jwt-troque-fora-da-demo-32+}
     ports:
       - "${API_PORT:-8080}:8080"
 
@@ -64,6 +71,8 @@ services:
     entrypoint: ["sh", "/smoke.sh"]
     environment:
       API_URL: http://api:8080
+      AUTH_ADMIN_LOGIN: ${AUTH_ADMIN_LOGIN:-admin}
+      AUTH_ADMIN_PASSWORD: ${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}
 
 volumes:
   sqlserver-data:

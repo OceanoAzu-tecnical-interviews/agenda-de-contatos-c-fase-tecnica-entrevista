@@ -68,6 +68,19 @@ R=$(import)
 echo "$R" | head -n1 | grep -q '"ignored":1' && ok "reimportar ignora o que ja existe" || fail "reimportar ignora o que ja existe" "ignored=1" "$(echo "$R" | head -n1)"
 check "descarta o relatorio (204)" "204" "$(code -X DELETE "$API/api/imports/$REPORT")"
 
+# Autenticacao: login, token e rota protegida.
+LOGIN_BODY() { echo "{\"login\":\"${AUTH_ADMIN_LOGIN:-admin}\",\"password\":\"$1\"}"; }
+check "login com senha errada e recusado (401)" "401" \
+  "$(code -X POST "$API/api/auth/login" -H "$JSON" -d "$(LOGIN_BODY senha-errada-123)")"
+
+R=$(curl -s -w "\n%{http_code}" -X POST "$API/api/auth/login" -H "$JSON" -d "$(LOGIN_BODY "${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}")")
+check "login do admin (200)" "200" "$(echo "$R" | tail -n1)"
+TOKEN=$(echo "$R" | head -n1 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+
+check "rota protegida sem token (401)" "401" "$(code "$API/api/auth/me")"
+check "rota protegida com token (200)" "200" "$(code -H "Authorization: Bearer $TOKEN" "$API/api/auth/me")"
+check "token adulterado e recusado (401)" "401" "$(code -H "Authorization: Bearer ${TOKEN}x" "$API/api/auth/me")"
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "SMOKE TEST: TUDO OK"; exit 0; fi
 echo "SMOKE TEST: $FAILS verificacao(oes) falharam"; exit 1

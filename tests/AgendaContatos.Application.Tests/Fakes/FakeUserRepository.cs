@@ -26,8 +26,9 @@ public sealed class FakeUserRepository : IUserRepository
     {
         if (RaceOnSave)
         {
+            var login = _pending.FirstOrDefault()?.Login ?? "admin";
             _pending.Clear();
-            throw new UserAlreadyExistsException(_pending.FirstOrDefault()?.Login ?? "admin");
+            throw new UserAlreadyExistsException(login);
         }
 
         Items.AddRange(_pending);

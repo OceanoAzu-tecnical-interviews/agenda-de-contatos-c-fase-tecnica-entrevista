@@ -132,6 +132,33 @@ namespace AgendaContatos.Infrastructure.Persistence.Migrations
                     b.ToTable("ImportReports", (string)null);
                 });
 
+            modelBuilder.Entity("AgendaContatos.Domain.Entities.User", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Login")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Login")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Users_Login");
+
+                    b.ToTable("Users", (string)null);
+                });
+
             modelBuilder.Entity("AgendaContatos.Infrastructure.Persistence.Entities.Country", b =>
                 {
                     b.Property<string>("Iso2")
