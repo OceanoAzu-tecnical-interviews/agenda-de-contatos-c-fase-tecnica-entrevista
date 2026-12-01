@@ -2,7 +2,7 @@
 
 Aplicação de agenda de contatos em **C# com .NET 8** (backend) e **Vue 3 com PrimeVue** (frontend), desenvolvida como desafio técnico.
 
-> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). Faltam a importação CSV, o expurgo e o frontend. O sistema já sobe com um comando via Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
+> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). A importação CSV (com relatório de erros) e o expurgo também estão prontos; falta o frontend. O sistema já sobe com um comando via Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
 
 ## Enunciado do exercício
 
@@ -218,7 +218,7 @@ Cada requisito do enunciado aponta para onde ele é atendido. O status é atuali
 | Importar CSV de forma resiliente, informando linhas inválidas | Parser próprio + relatório por linha (Application) | Pendente |
 | Exclusão lógica (soft delete) | `Contact.Delete` (`DeletedAt`) + `DELETE /api/contacts/{id}` | Feito |
 | Restaurar em até 30 dias | `Contact.Restore` / `IsRestorable` + `POST /api/contacts/{id}/restore` | Feito |
-| Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + job de expurgo (hard delete) | Regra no domínio feita; job pendente |
+| Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + `PurgeService` + job periódico (hard delete) | Feito |
 | Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Feito |
 | Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Pendente |
 | Execução com Docker Compose | API e SQL Server com um comando, mais smoke test | Feito; frontend entra quando existir |
@@ -244,6 +244,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Persistência | SQL Server, banco único | Índice único filtrado implementa a regra de unicidade; um banco só mantém o projeto simples |
 | Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
 | Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
+| Expurgo | Job em segundo plano (`PurgeHostedService`): roda ao subir e a cada 24 h (`Purge:IntervalHours`; `Purge:Enabled=false` desliga). Apaga fisicamente contatos excluídos há **mais de** 30 dias e relatórios de importação vencidos | Sem esse apagamento, "excluir" seria só esconder o dado pessoal para sempre (LGPD: eliminar quando a finalidade acaba). É idempotente e não bloqueia a restauração: o expurgo só vale onde a restauração já é impossível. O log traz só contagens, nunca dados pessoais |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
 
@@ -252,7 +253,8 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 - `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
 - No .NET 8, erros de negócio tratados pelo `IExceptionHandler` (ex.: 409) aparecem nos logs como `fail: unhandled exception`, embora a resposta HTTP esteja correta. É ruído de log, não de comportamento; uma melhoria é filtrar essa categoria ou tratar esses casos antes do middleware.
 - E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
-- Relatórios de importação vencidos já ficam inacessíveis, mas a **exclusão física** depende do job de expurgo, ainda pendente (o método `DeleteExpiredAsync` já existe e é testado).
+- O expurgo apaga do banco da aplicação, mas **não** de backups do SQL Server: a retenção dos backups precisa ser compatível com a política de dados (fora do escopo deste teste).
+- O expurgo é um `DELETE` único por tabela, suficiente para este volume; com milhões de linhas valeria apagar em lotes.
 - Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 

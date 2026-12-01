@@ -49,6 +49,13 @@ internal sealed class ContactRepository(AppDbContext db) : IContactRepository
         return found;
     }
 
+    public Task<int> DeletePurgeableAsync(DateTimeOffset now, CancellationToken ct = default)
+    {
+        // Mesma regra de Contact.IsPurgeable (now - DeletedAt > janela), escrita de forma que o banco consiga avaliar.
+        var limit = now - Contact.RestoreWindow;
+        return db.Contacts.Where(c => c.DeletedAt != null && c.DeletedAt < limit).ExecuteDeleteAsync(ct);
+    }
+
     public void ResetTracking() => db.ChangeTracker.Clear();
 
     public async Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default)

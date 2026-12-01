@@ -28,5 +28,11 @@ public interface IContactRepository
 
     Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Expurgo: apaga fisicamente os contatos excluidos ha mais que a janela de restauracao (<c>Contact.IsPurgeable</c>).
+    /// Executa direto no banco, sem carregar os dados pessoais na memoria. Devolve quantos apagou.
+    /// </summary>
+    Task<int> DeletePurgeableAsync(DateTimeOffset now, CancellationToken ct = default);
+
     Task SaveChangesAsync(CancellationToken ct = default);
 }
