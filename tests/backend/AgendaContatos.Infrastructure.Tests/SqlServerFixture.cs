@@ -16,6 +16,9 @@ public sealed class SqlServerFixture : IAsyncLifetime
 
     public ServiceProvider Services { get; private set; } = null!;
 
+    /// <summary>Conexao com o servidor do container (para testes que precisam de um banco proprio).</summary>
+    public string ConnectionString => _container.GetConnectionString();
+
     public async Task InitializeAsync()
     {
         await _container.StartAsync();

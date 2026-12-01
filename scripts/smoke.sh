@@ -104,6 +104,22 @@ check "contato continua na lixeira apos senha errada" "1" "$(curl -s -H "$AUTHH"
 check "expurgo com a senha certa (200)" "200" "$(code -X POST "$API/api/purge/selected" -H "$AUTHH" -H "$JSON" -d "$PURGE_OK")"
 check "contato sumiu de vez (restaurar da 404)" "404" "$(code -X POST "$API/api/contacts/$EDIT_ID/restore")"
 
+# Cadastro aberto e papeis: conta nova nasce pendente; o cliente de demonstracao entra mas nao apaga antes do prazo.
+REG_LOGIN="novo$(date +%s)"
+REG_BODY="{\"name\":\"Novo Usuario\",\"email\":\"$REG_LOGIN@email.com\",\"login\":\"$REG_LOGIN\",\"password\":\"Senha_Forte_123\"}"
+check "cadastro aberto cria conta (201)" "201" "$(code -X POST "$API/api/auth/register" -H "$JSON" -d "$REG_BODY")"
+check "mesmo login e e-mail de novo (409)" "409" "$(code -X POST "$API/api/auth/register" -H "$JSON" -d "$REG_BODY")"
+check "conta pendente nao entra (403)" "403" "$(code -X POST "$API/api/auth/login" -H "$JSON" -d "{\"login\":\"$REG_LOGIN\",\"password\":\"Senha_Forte_123\"}")"
+
+CLIENT_LOGIN="${AUTH_CLIENT_LOGIN:-cliente}"
+CLIENT_PASS="${AUTH_CLIENT_PASSWORD:-Dev_Only_Client_Passw0rd!}"
+R=$(curl -s -w "\n%{http_code}" -X POST "$API/api/auth/login" -H "$JSON" -d "{\"login\":\"$CLIENT_LOGIN\",\"password\":\"$CLIENT_PASS\"}")
+check "login do cliente (200)" "200" "$(echo "$R" | tail -n1)"
+CTOKEN=$(echo "$R" | head -n1 | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+CAUTH="Authorization: Bearer $CTOKEN"
+check "cliente acessa a lixeira (200)" "200" "$(code -H "$CAUTH" "$API/api/contacts/trash")"
+check "cliente NAO faz exclusao antecipada (403)" "403" "$(code -X POST "$API/api/purge/selected" -H "$CAUTH" -H "$JSON" -d "{\"contactIds\":[\"$ID\"],\"reportIds\":[],\"password\":\"$CLIENT_PASS\"}")"
+
 # Frontend (nginx): serve a SPA, devolve index.html em rota do front e repassa /api para a API.
 check "frontend no ar (200)" "200" "$(code "$WEB/")"
 check "rota do front cai no index.html (200)" "200" "$(code "$WEB/login")"

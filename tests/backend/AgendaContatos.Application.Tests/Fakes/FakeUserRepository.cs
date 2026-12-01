@@ -31,7 +31,7 @@ public sealed class FakeUserRepository : IUserRepository
         {
             var login = _pending.FirstOrDefault()?.Login ?? "admin";
             _pending.Clear();
-            throw new UserAlreadyExistsException(login);
+            throw new UserAlreadyExistsException("login", login);
         }
 
         Items.AddRange(_pending);
