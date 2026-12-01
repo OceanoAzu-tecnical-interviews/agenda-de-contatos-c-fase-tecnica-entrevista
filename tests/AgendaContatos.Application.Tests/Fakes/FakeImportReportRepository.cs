@@ -30,6 +30,9 @@ public sealed class FakeImportReportRepository(FakeContactRepository contacts) :
 
     public void Remove(ImportReport report) => _removed.Add(report);
 
+    public Task<int> DeleteByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        => Task.FromResult(Items.RemoveAll(r => ids.Contains(r.Id)));
+
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct = default)
         => Task.FromResult(Items.RemoveAll(r => r.IsExpired(now)));
 
