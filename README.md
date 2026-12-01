@@ -115,6 +115,7 @@ docker compose down -v
 | API | `http://localhost:8080` (mude com `API_PORT=9090 docker compose up --build`) |
 | Banco | SQL Server 2022 em volume Docker; não é exposto no host por padrão |
 | Senha do banco | `Dev_Only_Passw0rd!`, **só para demonstração**; troque com `MSSQL_SA_PASSWORD` (sem `;`) |
+| Configuração local | Copie o exemplo e ajuste: `cp .env-local-examples .env`. O `.env` não vai para o Git; o exemplo (só valores de demonstração) vai. Sem `.env`, os padrões do Compose valem |
 | Mac com chip Apple | A imagem do SQL Server é `amd64` e roda emulada: o primeiro start é mais lento |
 | Container da API | Imagem multi-stage, roda como usuário sem privilégios |
 

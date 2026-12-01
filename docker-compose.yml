@@ -10,7 +10,8 @@
 #
 # Para parar e apagar tudo, inclusive o banco: docker compose down -v
 #
-# Variaveis opcionais (valores padrao entre parenteses), em um arquivo .env ou no shell:
+# Variaveis opcionais (valores padrao entre parenteses), em um arquivo .env ou no shell
+# (modelo pronto: cp .env-local-examples .env):
 #   API_PORT         porta da API no host (8080)
 #   MSSQL_SA_PASSWORD  senha do SQL Server (uma senha de DESENVOLVIMENTO; troque fora da demo).
 #                      Nao use ";" na senha: ela entra na connection string.
