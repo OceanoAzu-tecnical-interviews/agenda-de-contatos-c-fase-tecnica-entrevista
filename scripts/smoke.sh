@@ -93,6 +93,16 @@ check "editar com token (200)" "200" "$(code -X PUT "$API/api/contacts/$EDIT_ID"
 check "lixeira com token (200)" "200" "$(code -H "$AUTHH" "$API/api/contacts/trash")"
 check "relatorios com token (200)" "200" "$(code -H "$AUTHH" "$API/api/imports")"
 
+# Expurgo antecipado: exclui o contato de edicao, tenta apagar com senha errada (nada some) e depois com a certa.
+code -X DELETE "$API/api/contacts/$EDIT_ID" >/dev/null
+PURGE_OK="{\"contactIds\":[\"$EDIT_ID\"],\"reportIds\":[],\"password\":\"${AUTH_ADMIN_PASSWORD:-Dev_Only_Admin_Passw0rd!}\"}"
+PURGE_BAD="{\"contactIds\":[\"$EDIT_ID\"],\"reportIds\":[],\"password\":\"senha-errada-123\"}"
+check "expurgo selecionado sem token (401)" "401" "$(code -X POST "$API/api/purge/selected" -H "$JSON" -d "$PURGE_OK")"
+check "expurgo com senha errada (401)" "401" "$(code -X POST "$API/api/purge/selected" -H "$AUTHH" -H "$JSON" -d "$PURGE_BAD")"
+check "contato continua na lixeira apos senha errada" "1" "$(curl -s -H "$AUTHH" "$API/api/contacts/trash" | grep -c "$EDIT_ID")"
+check "expurgo com a senha certa (200)" "200" "$(code -X POST "$API/api/purge/selected" -H "$AUTHH" -H "$JSON" -d "$PURGE_OK")"
+check "contato sumiu de vez (restaurar da 404)" "404" "$(code -X POST "$API/api/contacts/$EDIT_ID/restore")"
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "SMOKE TEST: TUDO OK"; exit 0; fi
 echo "SMOKE TEST: $FAILS verificacao(oes) falharam"; exit 1

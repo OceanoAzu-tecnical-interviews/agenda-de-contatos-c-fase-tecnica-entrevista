@@ -19,6 +19,9 @@ public interface IImportReportRepository
     /// <summary>Marca para exclusao (as linhas saem junto, em cascata).</summary>
     void Remove(ImportReport report);
 
+    /// <summary>Exclusao fisica (com as linhas, em cascata) dos relatorios destes ids, vencidos ou nao. Devolve quantos apagou.</summary>
+    Task<int> DeleteByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
     /// <summary>Exclusao fisica dos relatorios vencidos (para o job de expurgo). Devolve quantos apagou.</summary>
     Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct = default);
 
