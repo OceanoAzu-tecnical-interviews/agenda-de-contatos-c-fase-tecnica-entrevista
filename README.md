@@ -1,10 +1,68 @@
-# Agenda de Contatos — Desafio Técnico
+# Agenda de Contatos
 
-Aplicação de agenda de contatos em **C# com .NET 8** (backend) e **Vue 3 com PrimeVue** (frontend), desenvolvida como desafio técnico.
+Agenda de contatos feita como desafio técnico: backend em **C# com .NET 8** e **SQL Server**, frontend em **Vue 3 com PrimeVue**, tudo subindo com um comando no **Docker Compose**.
 
-> **Status:** backend de contatos concluído e testado (cadastro, unicidade de telefone, exclusão lógica e restauração). A importação CSV (com relatório de erros) e o expurgo também estão prontos; falta o frontend. O sistema já sobe com um comando via Docker Compose. A seção [Rastreabilidade](#rastreabilidade-do-enunciado) mostra o estado de cada requisito.
+Neste README conto o que construí, como rodar e, principalmente, **por que** tomei cada decisão. Se você só tem alguns minutos, comece pela seção [Para avaliar em 5 minutos](#para-avaliar-em-5-minutos).
 
-## Enunciado do exercício
+## Sumário
+
+- [Para avaliar em 5 minutos](#para-avaliar-em-5-minutos)
+- [O enunciado](#o-enunciado)
+- [Como pensei a solução](#como-pensei-a-solução)
+- [O que tem no frontend](#o-que-tem-no-frontend)
+- [Arquitetura e organização do código](#arquitetura-e-organização-do-código)
+- [API](#api)
+- [Como executar](#como-executar)
+- [Como validei](#como-validei)
+- [Tecnologias e bibliotecas](#tecnologias-e-bibliotecas)
+- [Como trabalhei](#como-trabalhei)
+- [Rastreabilidade do enunciado](#rastreabilidade-do-enunciado)
+- [Suposições e interpretações](#suposições-e-interpretações)
+- [O que ficou de fora, de propósito](#o-que-ficou-de-fora-de-propósito)
+- [Uso de IA](#uso-de-ia)
+
+## Para avaliar em 5 minutos
+
+Só precisa do **Docker** com Compose. Não é preciso instalar .NET, Node nem SQL Server.
+
+```bash
+docker compose up --build
+```
+
+Na primeira vez leva alguns minutos (o SQL Server demora para subir, ainda mais em Mac com chip Apple, onde a imagem roda emulada). O banco, as migrations, os 245 países e os dois usuários são criados sozinhos.
+
+| O quê | Onde |
+| --- | --- |
+| Aplicação | <http://localhost:5173> |
+| Swagger da API | <http://localhost:8080/swagger> |
+
+Há dois usuários, um para cada papel:
+
+| Papel | Login | Senha |
+| --- | --- | --- |
+| Administrador | `admin` | `Dev_Only_Admin_Passw0rd!` |
+| Cliente | `cliente` | `Dev_Only_Client_Passw0rd!` |
+
+As senhas são **só de demonstração** e podem ser trocadas pelo `.env` (veja [Configuração](#configuração)).
+
+**Um roteiro curto para ver as regras funcionando:**
+
+1. Entre como `admin`. O cabeçalho mostra o nome e o papel.
+2. Em **Contatos**, cadastre alguém com um celular brasileiro, por exemplo `(11) 91111-2222`. Tente cadastrar outra pessoa com o **mesmo número** escrito de outro jeito (`11911112222`): o sistema recusa, porque os dois viram o mesmo telefone normalizado.
+3. Em **Importação**, envie o arquivo [`docs/exemplo-importacao.csv`](docs/exemplo-importacao.csv). Ele tem 8 linhas de propósito misturadas: 3 entram, 1 é ignorada (contato idêntico), 1 entra em conflito (telefone já usado) e 3 são inválidas (e-mail sem `@`, DDD que não existe e número com o `+55` repetido). Clique em **Corrigir** numa linha, ajuste e salve: ela vira contato.
+4. Volte a **Contatos** e exclua alguém. Em **Lixeira** ele aparece com o prazo de 30 dias. **Restaure** e ele volta para a lista.
+5. Exclua de novo e, ainda como admin, marque o contato na lixeira e use **Excluir definitivamente**. O sistema pede a senha outra vez. Teste uma senha errada: aparece o aviso e você continua logado.
+6. Saia e entre como `cliente`. Ele usa contatos, importação e lixeira, mas **não vê** a exclusão definitiva. Se tentar pela API, recebe 403.
+
+Para conferir tudo de forma automática, há um teste de fumaça que sobe o sistema do zero e verifica 35 comportamentos:
+
+```bash
+docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+```
+
+Ele termina com `SMOKE TEST: TUDO OK` e código `0` quando tudo passa. É o mesmo comando que roda no CI.
+
+## O enunciado
 
 Desenvolver uma agenda de contatos usando **C# com .NET 8** no backend e **Vue 3 com PrimeVue** no frontend.
 
@@ -17,31 +75,110 @@ A aplicação deverá permitir o cadastro e a administração de contatos, conte
 - Permitir a restauração de um contato excluído durante uma janela de até 30 dias;
 - Remover definitivamente, por expurgo, os contatos cuja janela de restauração tenha expirado, considerando os princípios aplicáveis da LGPD.
 
-## Como a solução foi pensada
+## Como pensei a solução
 
-O núcleo do problema são **regras de negócio sobre o telefone e sobre o ciclo de vida do contato**. Por isso o projeto separa o que é regra do que é infraestrutura:
+Lendo o enunciado, percebi que o coração do problema não é a tela nem o CRUD: são **as regras sobre o telefone e sobre o ciclo de vida do contato** (ativo, excluído, restaurado, apagado de vez). Por isso separei bem o que é regra do que é infraestrutura, e foquei em deixar cada regra fácil de testar e de explicar.
 
-- **Telefone** é um *value object* imutável. Ele só existe válido: a normalização (remover máscara, validar DDI, DDD e 9º dígito) acontece na criação. Dois telefones com máscaras diferentes mas o mesmo número são iguais.
-- **Identidade do telefone = DDI + número nacional** (E.164 sem `+`). O mesmo número nacional pode existir em países diferentes, então o DDI faz parte da identidade.
-- **Unicidade em duas camadas.** O serviço verifica antes e devolve uma mensagem amigável. O **índice único filtrado** do SQL Server (`WHERE DeletedAt IS NULL`) é a garantia final: sob concorrência, duas requisições podem passar na verificação, e só o banco barra a segunda. Um contato excluído libera o número.
-- **Exclusão lógica com janela de 30 dias.** `DeletedAt` nulo significa ativo. O domínio nunca lê o relógio: recebe `now` por parâmetro, o que torna as regras de 30 dias determinísticas e testáveis. A janela é inclusiva no 30º dia; o expurgo só vale depois dela.
-- **Restauração com conflito.** Se, enquanto o contato estava excluído, outro contato ativo ocupou o número, a restauração exige informar um telefone novo (HTTP 409 com mensagem para o formulário).
-- **O front nunca é a autoridade.** O formulário valida a forma (Zod) para dar resposta imediata; a API valida de novo e devolve o campo que falhou.
+### Telefone: normalizar na entrada e ter uma identidade clara
 
-## Estrutura do repositório
+O telefone virou um *value object* (`Phone`). Ele só existe válido: a limpeza da máscara e a validação acontecem na criação, então nenhum telefone "sujo" chega ao banco. `(11) 98765-4321`, `11 98765-4321` e `11987654321` viram a mesma coisa.
 
-```text
-src/
-  backend/    API em .NET: Domain, Application, Infrastructure, Api e a AgendaContatos.sln
-  frontend/   SPA Vue 3 + TypeScript (código e testes do Vitest juntos, com o próprio package.json)
-tests/
-  backend/    testes xUnit de cada camada do backend
-docker-compose.yml, scripts/, .github/, global.json   (raiz: o que é do projeto todo)
-```
+A identidade do telefone é **DDI + número nacional, só dígitos** (o formato E.164 sem o `+`). Escolhi assim porque o mesmo número nacional pode existir em países diferentes. Se eu guardasse só o número, um contato de Portugal poderia "bloquear" um do Brasil.
 
-**Por que assim.** O repositório tem duas aplicações com ferramentas diferentes (.NET e Node). Separá-las por pasta deixa claro de quem é cada arquivo, e cada lado roda sozinho: `dotnet test src/backend/AgendaContatos.sln` não enxerga o Node, e `npm` não enxerga o .NET. O que é compartilhado (Compose, CI, smoke test, SDK fixado em `global.json`) fica na raiz porque une as duas partes. Antes, o backend ocupava `src/` e `tests/` na raiz e o frontend estava ao lado; a reorganização (backend na #35, frontend nesta) só moveu arquivos (o Git guarda como renomeação e o histórico continua), sem mudar comportamento.
+Para o Brasil apliquei as regras que todo mundo conhece: DDD tem que existir, celular tem 9 dígitos começando com 9, fixo tem 8. Para os outros países mantive o simples: só dígitos, entre 8 e 15 no total (o limite do E.164). Regra por país seria muito escopo para pouco ganho aqui.
 
-## Arquitetura
+### Telefone único: conferir antes e garantir no banco
+
+Fiz a unicidade em **duas camadas**, cada uma com um papel:
+
+- O serviço confere antes de gravar e devolve uma mensagem amigável ("Telefone já cadastrado") no campo certo do formulário.
+- O banco tem um **índice único filtrado** (`WHERE DeletedAt IS NULL`). É ele que segura a corrida: se duas requisições chegarem juntas, as duas passam na conferência, mas só uma consegue gravar. Testei isso com cinco criações simultâneas contra um SQL Server real.
+
+Como o índice só vale para contatos ativos, **excluir um contato libera o número** para outro, que é o comportamento esperado.
+
+### Exclusão lógica e a janela de 30 dias
+
+Excluir só preenche `DeletedAt`. O contato sai da lista, vai para a lixeira e pode ser restaurado em até 30 dias.
+
+Um cuidado que tomei: **o domínio nunca lê o relógio**. Ele recebe "agora" por parâmetro. Parece detalhe, mas é o que me deixou testar a fronteira com precisão. Defini a janela como inclusiva: com exatamente 30 dias ainda dá para restaurar, e o expurgo só vale depois disso.
+
+Se, enquanto o contato estava na lixeira, outro contato ativo passou a usar o mesmo telefone, a restauração é recusada com 409 e uma explicação. Restaurar ali quebraria a regra de unicidade.
+
+### Importação de CSV que não quebra por causa de uma linha ruim
+
+Cada linha é validada sozinha, pelas **mesmas regras do cadastro**. Uma linha ruim nunca derruba as outras. No fim, cada linha cai em um destes estados:
+
+| Estado | Quando |
+| --- | --- |
+| Importada | Linha válida e telefone livre |
+| Ignorada | Já existe um contato idêntico. Reimportar o mesmo arquivo não vira erro |
+| Em conflito | O telefone já está em uso por outro contato |
+| Inválida | Alguma regra foi violada (e-mail, DDD, tamanho do número etc.) |
+
+O retorno mostra **só as linhas com problema**, com o número da linha, o campo e o motivo. Escrevi o parser de CSV na mão (aceita `,` ou `;`, aspas, BOM do Excel e qualquer ordem de colunas) porque as regras são poucas e assim consigo explicar cada linha dele.
+
+Quando sobra algo para corrigir, guardo um **relatório de importação**. Na tela, a pessoa corrige a linha inteira e ela vira contato, passando de novo por todas as regras. Contato e correção são gravados na mesma transação.
+
+Aqui entrou uma preocupação de LGPD: esse relatório guarda dados de pessoas que **não** viraram contato. Por isso ele também vale só 30 dias, cada linha corrigida perde os dados pessoais na hora e o relatório inteiro pode ser descartado a qualquer momento.
+
+### Expurgo e LGPD
+
+Sem apagar de verdade, "excluir" seria só esconder o dado pessoal para sempre, e a LGPD pede eliminar o dado quando a finalidade acaba. Então criei um job em segundo plano que:
+
+- apaga fisicamente os contatos excluídos há **mais de** 30 dias e os relatórios de importação vencidos;
+- roda **todo dia às 00:00 no horário de Brasília** e também **ao subir a aplicação**, para cobrir o caso de o sistema estar fora do ar no horário;
+- é idempotente, ou seja, rodar duas vezes não causa problema;
+- registra no log **só contagens**, nunca nome, e-mail ou telefone.
+
+O expurgo nunca concorre com a restauração: ele só age onde restaurar já é impossível.
+
+### Exclusão antecipada
+
+Também dá para apagar de vez **antes** dos 30 dias, por exemplo quando a própria pessoa pede a remoção dos dados. Como é irreversível, cerquei bem:
+
+- só o **administrador** pode;
+- é preciso digitar a **senha de novo**, porque um token roubado sozinho não deve bastar para apagar dados;
+- só aceita contatos que já estão na lixeira;
+- é tudo-ou-nada, com no máximo 100 itens por vez.
+
+### Autenticação e os dois papéis
+
+O enunciado não pede login. Mesmo assim, deixar edição e exclusão definitiva abertas para qualquer um me pareceu um risco grande demais. Fiz o mínimo coerente:
+
+- Usuários ficam na tabela `Users` (nome, e-mail, login e papel). A senha é guardada só como hash **PBKDF2-HMAC-SHA256** com 600 mil iterações e sal aleatório.
+- O login devolve um **JWT de 1 hora** que leva o papel do usuário.
+- Login inexistente e senha errada dão **a mesma resposta e gastam o mesmo tempo**, para não revelar quais logins existem.
+- Existem **dois papéis fixos**, criados na subida do sistema:
+
+| Papel | O que pode |
+| --- | --- |
+| **Admin** | Tudo, inclusive a exclusão antecipada |
+| **Cliente** | Contatos, importação e lixeira (inclusive restaurar), mas **não** a exclusão antecipada |
+
+**Não existe cadastro aberto.** Os dois papéis servem para mostrar permissões diferentes. Uma tela pública de "criar conta" traria outros problemas (revelar logins existentes, criação em massa) que não fazem parte do desafio.
+
+No backend, protegi o que foge da regra normal: editar contato, ver a lixeira, listar relatórios e a exclusão antecipada (esta só para Admin). As operações que o enunciado descreve (cadastrar, listar, importar, excluir e restaurar) continuam abertas na API. No frontend, **o app inteiro exige login**.
+
+## O que tem no frontend
+
+| Tela | O que faz |
+| --- | --- |
+| **Login** | Entra com login e senha. A sessão cai sozinha quando o token vence |
+| **Contatos** | Lista com busca (ignora acento, maiúsculas e a máscara do telefone), ordenação e paginação. Cadastro e edição no mesmo diálogo, exclusão com confirmação |
+| **Importação** | Envio do CSV, resumo, tabela só com as linhas com problema e **Corrigir** linha a linha, com as dicas de cada campo vindas do backend |
+| **Lixeira** | Contatos excluídos com o prazo para restaurar, botão **Restaurar** e, para o Admin, **Excluir definitivamente** com senha |
+
+Algumas escolhas que valem comentar:
+
+- **O frontend nunca é a autoridade.** O formulário valida com **Zod** para dar resposta imediata, espelhando as regras do backend. A API valida tudo de novo, e quando ela recusa (por exemplo, telefone já cadastrado), o erro aparece no campo certo.
+- **O telefone é escolhido como uma pessoa faz:** o país vem de uma lista pesquisável (alimentada pela API) e o número é digitado com DDD. Mostro sempre no formato `+55 (11) 98765-4321`.
+- **O papel só esconde o que a API já nega.** O Cliente não vê o botão de exclusão definitiva, mas a proteção de verdade está no backend (403).
+- **Senha errada na exclusão antecipada não derruba a sessão.** Ela volta como 401, e o cliente HTTP distingue "senha errada" de "token vencido" para não deslogar a pessoa por engano.
+- **Mesma origem, sem CORS.** O nginx do container serve o frontend e repassa `/api` para a API, além de enviar cabeçalhos de segurança (CSP restritiva).
+
+## Arquitetura e organização do código
+
+O backend tem quatro camadas, e a dependência sempre aponta para dentro:
 
 ```text
 Api  ─────────►  Application  ─────────►  Domain
@@ -49,275 +186,236 @@ Api  ─────────►  Application  ─────────►
  └──► Infrastructure ─┘
 ```
 
-| Camada | Responsabilidade | Contém |
-|---|---|---|
-| `Domain` | Regras de negócio puras, sem dependência de framework | `Contact`, `Phone`, exceções de domínio |
-| `Application` | Casos de uso e contratos | `ContactService`, `IContactRepository`, `ICountryRepository`, DTOs |
-| `Infrastructure` | Persistência | EF Core, SQL Server, índice único filtrado, migrations, seed de países |
-| `Api` | Entrada HTTP | Minimal APIs, tradução de erros para `ProblemDetails` |
+| Camada | Responsabilidade | Exemplos |
+| --- | --- | --- |
+| `Domain` | Regras de negócio puras, sem banco, HTTP ou framework | `Contact`, `Phone`, `User`, `ImportReport`, normalização de nome e e-mail |
+| `Application` | Casos de uso e contratos | `ContactService`, importação e parser CSV, expurgo, login |
+| `Infrastructure` | Persistência | EF Core, SQL Server, índice único filtrado, migrations, países, hash de senha |
+| `Api` | Entrada HTTP | Minimal APIs, JWT, papéis, tradução de erros para `ProblemDetails` |
 
-A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP nem framework, o que permite testar a regra do telefone sem subir nada.
+Escolhi assim porque me deixa testar a regra do telefone ou da janela de 30 dias sem subir banco nem servidor. Não usei CQRS nem mediador: com poucos casos de uso, seriam camadas a mais sem ganho.
+
+**Pastas:**
+
+```text
+src/
+  backend/    API em .NET (Domain, Application, Infrastructure, Api e a .sln)
+  frontend/   SPA em Vue 3 + TypeScript, com seus testes e package.json
+tests/
+  backend/    testes xUnit de cada camada
+docs/         CSV de exemplo para a importação
+docker-compose.yml, scripts/, .github/, global.json
+```
+
+São duas aplicações com ferramentas diferentes (.NET e Node), então cada uma tem a sua pasta e roda sozinha. O que une as duas (Compose, CI, teste de fumaça, versão do SDK) fica na raiz.
 
 ## API
 
+Todas as rotas aparecem no Swagger (<http://localhost:8080/swagger>). As marcadas com 🔒 exigem token, que vai no cabeçalho `Authorization: Bearer <token>` (no Swagger, use o botão *Authorize*).
+
 | Rota | O que faz | Respostas |
-|---|---|---|
-| `GET /api/countries` | Países e DDIs válidos (alimenta o seletor do front) | 200 |
-| `GET /api/contacts` | Lista contatos ativos | 200 |
+| --- | --- | --- |
+| `POST /api/auth/login` | Troca login e senha por um token JWT de 1 hora | 200, 401 |
+| `GET /api/auth/me` | Quem sou eu: login, nome e papel. 🔒 | 200, 401 |
+| `GET /api/countries` | Países e DDIs válidos (alimenta o seletor do frontend) | 200 |
+| `GET /api/contacts` | Lista os contatos ativos | 200 |
 | `POST /api/contacts` | Cria contato | 201, 400, 409 |
+| `PUT /api/contacts/{id}` | Edita um contato ativo, com as mesmas regras do cadastro. 🔒 | 200, 400, 401, 404, 409, 422 |
 | `DELETE /api/contacts/{id}` | Exclusão lógica | 204, 404 |
-| `POST /api/contacts/{id}/restore` | Restaura (corpo opcional com telefone novo) | 200, 404, 409, 422 |
+| `GET /api/contacts/trash` | Lixeira, o mais recente primeiro. 🔒 | 200, 401 |
+| `POST /api/contacts/{id}/restore` | Restaura (aceita um telefone novo no corpo, opcional) | 200, 404, 409, 422 |
 | `POST /api/contacts/import` | Importa CSV (multipart, campo `file`, até 2 MB e 5.000 linhas) | 200, 400, 413 |
-| `GET /api/imports/{id}` | Relatório de erros da importação, com dicas por campo | 200, 404 |
+| `GET /api/imports` | Relatórios ainda válidos, só com contagens. 🔒 | 200, 401 |
+| `GET /api/imports/{id}` | Relatório com as linhas a corrigir e as dicas de cada campo | 200, 404 |
 | `PUT /api/imports/{id}/issues/{issueId}` | Corrige a linha inteira e a transforma em contato | 200, 400, 404, 409, 422 |
 | `DELETE /api/imports/{id}` | Descarta o relatório | 204, 404 |
-| `PUT /api/contacts/{id}` | Edita nome, e-mail e telefone de contato **ativo** (mesmas regras do cadastro). 🔒 token | 200, 400, 401, 404, 409, 422 |
-| `GET /api/contacts/trash` | Lixeira: contatos excluídos, o mais recente primeiro. 🔒 token | 200, 401 |
-| `GET /api/imports` | Relatórios de importação ainda válidos (só contagens, sem dados pessoais). 🔒 token | 200, 401 |
-| `POST /api/purge/selected` | Exclusão antecipada: apaga de vez contatos **excluídos** e relatórios escolhidos (até 100 itens), sem esperar os 30 dias. Corpo `{ contactIds, reportIds, password }`; a senha é conferida de novo. Tudo-ou-nada. 🔒 token de **Admin** | 200, 400, 401, 403, 422 |
-| `POST /api/auth/login` | Troca login e senha por um token JWT (1 h). | 200, 401 |
-| `GET /api/auth/me` | Quem sou eu: login, nome e papel (exige token) | 200, 401 |
+| `POST /api/purge/selected` | Exclusão antecipada de contatos da lixeira e relatórios. Corpo `{ contactIds, reportIds, password }`. 🔒 só **Admin** | 200, 400, 401, 403, 422 |
 
-Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o campo do formulário:
+Os erros seguem o padrão **ProblemDetails** (RFC 7807). Acrescentei o campo `field`, que diz ao formulário onde mostrar a mensagem:
 
 ```json
 { "status": 409, "title": "Telefone já cadastrado", "detail": "Número de telefone já cadastrado. Corrija e tente novamente.", "field": "phone" }
 ```
 
 | Situação | HTTP |
-|---|---|
-| Nome, e-mail ou telefone inválido; DDI inexistente | 400 + `field` |
-| Telefone já cadastrado (criação ou restauração) | 409 + `field: phone` |
-| Contato não encontrado | 404 |
-| Restaurar fora da janela de 30 dias | 422 |
+| --- | --- |
+| Nome, e-mail ou telefone inválido, ou DDI inexistente | 400 + `field` |
+| Telefone já cadastrado (criação, edição ou restauração) | 409 + `field: phone` |
+| Contato ou relatório não encontrado | 404 |
+| Restaurar fora da janela de 30 dias, ou corrigir linha já resolvida | 422 |
 | CSV sem as colunas obrigatórias, vazio ou com aspas abertas | 400 (+ `line`) |
 | Arquivo acima de 2 MB | 413 |
-| Relatório ou linha inexistente, ou relatório com mais de 30 dias | 404 |
-| Corrigir uma linha que já foi resolvida | 422 |
-
-### Autenticação
-
-Os usuários ficam na tabela `Users` do mesmo SQL Server, com **nome, e-mail, login e papel** (a senha só existe como hash). Há dois papéis:
-
-| Papel | Pode |
-|---|---|
-| **Admin** | Tudo: contatos, lixeira e a **exclusão antecipada** (`/api/purge/selected`). |
-| **Client** | Área de contatos: lista, cadastro, edição, exclusão, lixeira e importação. **Não** faz a exclusão antecipada (403) |
-
-**Usuários da subida.** O Compose cria dois, já ativos, a partir do `.env` (veja `.env-local-examples`): o admin (`AUTH_ADMIN_*`, padrão `admin` / `Dev_Only_Admin_Passw0rd!`) e um cliente de demonstração (`AUTH_CLIENT_*`, padrão `cliente` / `Dev_Only_Client_Passw0rd!`). Os valores padrão são **só de demonstração**.
-
-**Sem cadastro aberto.** Não há tela nem endpoint para criar conta: os dois papéis servem para demonstrar permissões diferentes, e só existem os dois usuários criados na subida. Isso evita também um cadastro que revelaria logins existentes e sem limite de tentativas.
-
-- A senha vira hash **PBKDF2-HMAC-SHA256** (600.000 iterações, sal aleatório, custo gravado no próprio hash). Nunca é guardada nem logada. Tamanho: 8 a 128 caracteres.
-- `POST /api/auth/login` devolve `{ token, expiresAt }`. O token é um JWT assinado com `AUTH_JWT_KEY` (mínimo 32 caracteres; sem ela a API **não sobe**), vale 1 hora e leva o papel (`role`). Mande-o em `Authorization: Bearer <token>`. No Swagger, use o botão *Authorize*.
-- Login inexistente e senha errada dão o **mesmo 401 com a mesma mensagem**, e o servidor gasta o mesmo trabalho nos dois casos, para a resposta não revelar quais logins existem.
-- Os usuários da subida só são criados se o login ainda não existir: trocar `AUTH_*_PASSWORD` depois **não** muda a senha de quem já existe.
-- Nome e e-mail seguem as mesmas regras dos contatos; o e-mail é único (índice no banco). A migration preenche nome, e-mail e papel de quem já existia antes (o admin antigo).
-
-### Importação CSV
-
-Colunas obrigatórias: `nome, email, ddi, telefone` (qualquer ordem, `,` ou `;`, UTF-8 com ou sem BOM). Cada linha é validada pelas mesmas regras do cadastro, e **uma linha ruim nunca derruba as outras**.
-
-A resposta traz as contagens e **só as linhas com problema**, cada uma com um status: `Invalid` (regra violada), `Conflict` (telefone já cadastrado com outros dados) ou `Ignored` (contato idêntico já existe; reimportar o mesmo arquivo não gera erro). Se sobrou algo para corrigir (`Invalid` ou `Conflict`), vem um `reportId`.
-
-O relatório guarda os valores originais de cada linha, para a tela de correção. Como são dados pessoais de quem **não** virou contato, ele vale **30 dias** (depois disso é como se não existisse), cada linha corrigida perde os dados pessoais e o relatório pode ser descartado a qualquer momento. Corrigir cria o contato e resolve a linha na mesma transação.
+| Sem token, token vencido ou senha errada | 401 |
+| Cliente tentando a exclusão antecipada | 403 |
 
 ## Como executar
 
-### Subir tudo com Docker (recomendado)
-
-Só precisa do **Docker** (com Compose). Não é preciso instalar .NET nem SQL Server.
+### Com Docker (o caminho recomendado)
 
 ```bash
-docker compose up --build
+docker compose up --build      # sobe banco, API e frontend
+docker compose down            # para tudo, mantendo os dados
+docker compose down -v         # para tudo e apaga o banco
 ```
 
-Quando os logs mostrarem a API ouvindo, abra **http://localhost:5173** (aplicação; entre com o admin do `.env`, veja [Autenticação](#autenticação)) ou **http://localhost:8080/swagger** para testar os endpoints. O banco é criado, as migrations são aplicadas e os 245 países são carregados sozinhos.
+### Configuração
 
-Para **subir e testar numa linha só**, usando o teste de fumaça do próprio projeto (cria contato, recusa duplicado, recusa celular sem o 9, exclui, libera o número e recusa a restauração com telefone ocupado):
+Sem nenhum arquivo extra, os padrões de demonstração do Compose já funcionam. Para mudar algo, copie o exemplo e ajuste:
 
 ```bash
-docker compose --profile smoke up --build --abort-on-container-exit --exit-code-from smoke
+cp .env-local-examples .env
 ```
 
-O comando termina com código `0` se tudo passou e diferente de `0` se algo falhou (a saída aponta qual verificação quebrou). O mesmo comando roda no CI.
+O `.env` não vai para o Git; o exemplo, só com valores de demonstração, vai.
 
-Para parar e apagar tudo, inclusive o banco:
+| Variável | Para quê |
+| --- | --- |
+| `AUTH_ADMIN_LOGIN`, `AUTH_ADMIN_PASSWORD`, `AUTH_ADMIN_EMAIL` | Administrador criado na subida |
+| `AUTH_CLIENT_LOGIN`, `AUTH_CLIENT_PASSWORD`, `AUTH_CLIENT_EMAIL` | Cliente de demonstração criado na subida |
+| `AUTH_JWT_KEY` | Chave que assina os tokens (mínimo 32 caracteres; sem ela a API não sobe) |
+| `MSSQL_SA_PASSWORD` | Senha do SQL Server (sem `;`) |
+| `WEB_PORT`, `API_PORT` | Portas do frontend (padrão 5173) e da API (padrão 8080) |
 
-```bash
-docker compose down -v
-```
+Dois cuidados:
 
-| Detalhe | Valor |
-|---|---|
-| Aplicação (front) | `http://localhost:5173` (mude com `WEB_PORT`). O nginx do container serve a SPA e repassa `/api` para a API: mesma origem, **sem CORS** |
-| API | `http://localhost:8080` (mude com `API_PORT=9090 docker compose up --build`) |
-| Banco | SQL Server 2022 em volume Docker; não é exposto no host por padrão |
-| Senha do banco | `Dev_Only_Passw0rd!`, **só para demonstração**; troque com `MSSQL_SA_PASSWORD` (sem `;`) |
-| Configuração local | Copie o exemplo e ajuste: `cp .env-local-examples .env`. O `.env` não vai para o Git; o exemplo (só valores de demonstração) vai. Sem `.env`, os padrões do Compose valem |
-| Mac com chip Apple | A imagem do SQL Server é `amd64` e roda emulada: o primeiro start é mais lento |
-| Container da API | Imagem multi-stage, roda como usuário sem privilégios |
+- As senhas dos usuários precisam ter **de 8 a 128 caracteres**. Com menos, a API não sobe e avisa o motivo no log.
+- Os usuários só são criados se o login ainda não existir. Trocar a senha no `.env` depois **não** muda a senha de quem já existe. Para recomeçar do zero, use `docker compose down -v`.
 
-### Frontend (desenvolvimento)
+O banco não é exposto no host, e a API roda num container sem privilégios de root.
 
-Em `src/frontend/` (Vue 3 + TypeScript + Vite + PrimeVue + Pinia + Zod). Com a API no ar em `localhost:8080`:
+### Frontend em modo de desenvolvimento
+
+Com a API no ar em `localhost:8080`:
 
 ```bash
 cd src/frontend
 npm ci
-npm run dev        # http://localhost:5173, /api repassado para a API (VITE_API_PROXY muda o destino)
-npm test           # Vitest
+npm run dev         # http://localhost:5173, repassando /api para a API
+npm test            # Vitest
 npm run typecheck
 npm run build
 ```
 
-Telas até aqui: login (JWT), guarda de rotas e **contatos** (lista com busca local, ordenação e paginação; cadastro e edição em diálogo; exclusão com confirmação). O cliente HTTP traduz o `ProblemDetails` da API para mensagem por campo. Importação e lixeira entram nas próximas PRs.
+### API sem Compose
 
-**Validação no formulário (Zod/TypeScript):** espelha as regras do backend (nome, e-mail, DDD brasileiro, 9º dígito, 8 a 15 dígitos fora do Brasil, DDI existente em `/api/countries`) só para resposta rápida; a API valida de novo e é a autoridade. Se o servidor recusar (ex.: telefone já cadastrado, 409), o erro aparece no campo certo. A busca ignora acento, caixa e formatação do telefone. O token fica no `sessionStorage` (some ao fechar a aba) e a sessão cai sozinha quando ele vence.
-
-### Rodar a API sem Compose (desenvolvimento)
-
-#### Pré-requisitos
-
-- .NET SDK 8 (a versão é fixada em `global.json`)
-- Docker em execução (SQL Server e testes de integração)
-
-#### Passos
-
-1. Suba um SQL Server local (a senha abaixo é **somente para desenvolvimento** e é a mesma de `appsettings.Development.json`):
+Precisa do .NET SDK 8 (a versão está fixada no `global.json`) e de um SQL Server. O jeito mais simples é subir só o banco com Docker:
 
 ```bash
 docker run -d --name agenda-sql -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Dev_Only_Passw0rd!' \
   -p 1433:1433 mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04
-```
 
-2. Inicie a API. Em `Development` ela aplica as migrations sozinha:
-
-```bash
 dotnet run --project src/backend/AgendaContatos.Api
 ```
 
-3. Abra o Swagger (porta em `launchSettings.json`, por padrão `http://localhost:5037/swagger`).
+Em `Development` a API aplica as migrations sozinha. O Swagger fica na porta definida em `launchSettings.json`.
 
-### Rodar os testes
+## Como validei
 
 ```bash
-dotnet test src/backend/AgendaContatos.sln
+dotnet test src/backend/AgendaContatos.sln     # backend (precisa do Docker)
+cd src/frontend && npm test                    # frontend
 ```
 
-Os testes de integração e de API sobem um **SQL Server real em container** (Testcontainers), por isso precisam do Docker. O índice único filtrado se comporta diferente em SQLite ou em banco em memória, então testar contra o banco real é o que prova a regra.
+São **515 testes automatizados**:
 
-| Projeto de teste | Quantidade | O que prova |
-|---|---|---|
-| `Domain.Tests` | 90 | Normalização de telefone, e-mail e nome; DDD, 9º dígito, soft delete, janela de 30 dias |
-| `Application.Tests` | 59 | Unicidade, restauração com conflito, relógio injetado, parser CSV e importação com status por linha (repositórios falsos) |
-| `Infrastructure.Tests` | 14 | Índice único filtrado, restauração bloqueada pelo banco, corrida de 5 criações simultâneas, importação com SQL Server real (incluindo 4 importações paralelas do mesmo arquivo) |
-| `Api.Tests` | 10 | Ponta a ponta: códigos HTTP, `field` no erro, prazo expirado |
+| Projeto | Testes | O que prova |
+| --- | --- | --- |
+| `Domain.Tests` | 130 | Normalização de telefone, nome e e-mail; DDD e 9º dígito; ciclo de vida do contato e a fronteira dos 30 dias; usuário; relatório de importação |
+| `Application.Tests` | 130 | Unicidade, restauração com conflito, parser CSV, importação com o estado de cada linha, correção de relatório, expurgo, exclusão antecipada e login (com repositórios falsos e relógio controlado) |
+| `Infrastructure.Tests` | 43 | Índice único filtrado e corrida de criações simultâneas, importações paralelas do mesmo arquivo e migrations, tudo contra um **SQL Server real** |
+| `Api.Tests` | 57 | A API inteira de ponta a ponta: códigos HTTP, `field` no erro, token, papéis e o 403 do Cliente |
+| Frontend (Vitest) | 155 | Cliente HTTP, sessão, rotas, validação com Zod, formatação de telefone, busca e as telas de login, contatos, importação e lixeira |
 
-### Integração contínua
+**Por que um SQL Server real nos testes.** O índice único filtrado é a garantia final da regra mais importante do desafio, e ele se comporta diferente em SQLite ou em banco em memória. Então os testes de integração sobem um SQL Server de verdade em container (Testcontainers). Fica mais lento, mas é o que prova a regra.
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em push para `main`, em três jobs: `frontend` (tipos, testes e build do Vue), `build-test` (restore, verificação de formatação com `dotnet format`, build em Release e todos os testes, inclusive os de integração) e `compose-smoke` (sobe banco e API com o Docker Compose e roda o teste de fumaça, validando o caminho de quem só tem Docker).
+Além dos testes:
 
-## Tecnologias
+- **Teste de fumaça no Compose** (`scripts/smoke.sh`): sobe tudo do zero e confere 35 comportamentos pelo caminho de quem só tem Docker, incluindo o frontend e o proxy.
+- **CI no GitHub Actions** em todo pull request, com três jobs: `frontend` (tipos, testes e build), `build-test` (formatação, build e todos os testes do backend) e `compose-smoke`.
+- **Navegador:** cada tela foi conferida com o sistema real rodando no Docker antes do merge.
 
-- Backend: C# e .NET 8, Minimal APIs, EF Core 8
-- Persistência: SQL Server (banco único)
-- Frontend: Vue 3, TypeScript, Vite, PrimeVue, Pinia e Zod (validação de formulário); nginx para servir e fazer proxy da API
-- Testes: xUnit e Testcontainers; teste de fumaça com `curl` dentro do Compose
-- Execução: Docker e Docker Compose
+## Tecnologias e bibliotecas
 
-### Bibliotecas e por que foram usadas
+- **Backend:** C# e .NET 8, Minimal APIs, EF Core 8, SQL Server 2022
+- **Frontend:** Vue 3, TypeScript, Vite, PrimeVue, Pinia, vue-router e Zod, servidos por nginx
+- **Testes:** xUnit, Testcontainers, Vitest e Vue Test Utils
+- **Execução:** Docker e Docker Compose; CI no GitHub Actions
 
-| Lib | Onde | Por quê |
-|---|---|---|
-| `Microsoft.EntityFrameworkCore.SqlServer` | Infrastructure | Provider do SQL Server |
-| `Microsoft.EntityFrameworkCore.Design` e `dotnet-ef` | Infrastructure | Geração de migrations (versão do CLI fixada em `.config/dotnet-tools.json`) |
-| `Swashbuckle.AspNetCore` | Api | Swagger para explorar os endpoints em desenvolvimento |
-| `xunit` | Testes | Testes unitários e de integração |
-| `Microsoft.AspNetCore.Mvc.Testing` | Api.Tests | Sobe a API inteira nos testes de ponta a ponta |
-| `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
-| `Zod` | Frontend | Validação dos formulários no navegador: login (limites do backend) e contato (nome e e-mail normalizados com `transform`; DDI e telefone conferidos juntos com `superRefine`, pois a regra do telefone depende do DDI) |
-| `vue-router`, `pinia` | Frontend | Rotas com guarda de login; sessão (token) num store só |
-| `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão (com nome e papel), do roteador, do cabeçalho e das telas de login, contatos, importação e lixeira |
+| Biblioteca | Por que entrou |
+| --- | --- |
+| EF Core + `dotnet-ef` | Mapeamento, migrations e o índice filtrado. A versão do CLI está fixada no repositório |
+| Swashbuckle | Swagger para explorar a API |
+| `Microsoft.AspNetCore.Mvc.Testing` | Sobe a API inteira nos testes de ponta a ponta |
+| Testcontainers.MsSql | SQL Server real nos testes, sem script manual |
+| Zod | Validação dos formulários, espelhando as regras do backend |
+| Pinia e vue-router | Sessão num lugar só e rotas protegidas por login |
 
-**Deliberadamente sem biblioteca:** telefone (a regra é pequena e dá para explicar e testar linha a linha), CSV (parser próprio em `Application/Import/CsvParser.cs`), mediador/CQRS (poucos casos de uso) e validação de DTO no backend (as invariantes ficam no domínio).
+**O que deixei sem biblioteca, de propósito:** telefone, CSV, mediador/CQRS e validação de DTO no backend. São regras pequenas, e prefiro código que eu consiga explicar linha a linha a uma dependência que faz mais do que preciso. As invariantes ficam no domínio, e não espalhadas em validadores.
 
-## Organização do trabalho
+## Como trabalhei
 
-- `main`: branch principal. Só recebe código por pull request, e o CI (`build-test` e `compose-smoke`) precisa estar verde antes do merge;
-- branches de tarefa: abertas a partir de `main`, uma por assunto, com base em `main` (não empilhar PRs sobre a branch de outro PR);
-- cada regra nova nasce com o teste primeiro: um commit `test:` (falhando) seguido de um commit `feat:` (passando). Os PRs são mergeados com *merge commit* para preservar esse histórico;
-- modelos de issue (bug e tarefa) e de pull request em `.github/`.
+Fui por **etapas pequenas, uma por pull request**, sempre a partir da `main` atualizada. Em cada etapa:
 
-> A branch `developer` existiu como integração no início do projeto e ficou obsoleta: o fluxo passou a usar apenas `main`, para manter o desafio simples.
+1. Defini o desenho e as decisões antes de escrever código.
+2. Escrevi **os testes primeiro**. O commit `test:` falha de propósito, e o commit `feat:` vem em seguida para fazê-lo passar. Mergeando com *merge commit*, esse histórico fica visível.
+3. Rodei testes, formatação, teste de fumaça e, quando havia tela, conferi no navegador.
+4. Abri o pull request explicando o que mudou e por quê.
 
-### Antes de mergear um PR
+Fiz assim para ter um histórico que se lê passo a passo e para conseguir defender cada decisão. Os pull requests do repositório contam essa evolução.
 
-O repositório é privado em uma organização no plano gratuito do GitHub, onde **regras de proteção de branch (rulesets) não são aplicadas**: nada impede tecnicamente um merge com o CI vermelho ou com a base defasada. O combinado abaixo faz, por disciplina, o que a regra faria sozinha. Ele existe por um motivo real: os PRs #22 e #23 passaram verdes isoladamente, mas juntos quebraram a `main` por uma colisão de nomes (corrigida no #24).
+**Uma regra que aprendi no caminho.** O repositório está numa organização no plano gratuito do GitHub, onde as regras de proteção de branch não são aplicadas. Os PRs #22 e #23 passaram no CI separados, mas juntos quebraram a `main` por uma colisão de nomes (corrigida no #24). Desde então sigo, por disciplina, o que a regra faria sozinha:
 
-1. Abra o PR e confira se aparece **"This branch is out-of-date with the base branch"**. Se aparecer, clique em **Update branch**.
-2. Espere o CI rodar de novo, com `build-test` **e** `compose-smoke` verdes.
-3. Mergeie com **Create a merge commit**.
-4. Mergeie **um PR por vez**: depois de cada merge, atualize o próximo antes de seguir.
-5. Depois do merge, confirme que o CI da `main` ficou verde. Se ficar vermelho, a correção tem prioridade sobre qualquer trabalho novo.
-
-> Para aplicar isso automaticamente, o repositório precisaria do plano GitHub Team (ou ser público). Nesse caso a regra seria: exigir pull request, exigir os checks `build-test` e `compose-smoke` e exigir que a branch esteja atualizada antes do merge.
+1. Atualizar a branch com a `main` (*Update branch*) antes do merge.
+2. Esperar `frontend`, `build-test` e `compose-smoke` ficarem verdes.
+3. Mergear com *merge commit*, **um PR por vez**.
+4. Conferir que a `main` continuou verde. Se não, a correção vem antes de qualquer coisa nova.
 
 ## Rastreabilidade do enunciado
 
-Cada requisito do enunciado aponta para onde ele é atendido. O status é atualizado a cada PR.
-
-| Requisito do enunciado | Onde é atendido | Status |
-|---|---|---|
-| Contato com nome, e-mail e telefone | `Contact` (Domain) | Feito |
-| Normalizar o telefone antes de persistir | `Phone` (Domain) + Zod no formulário | Domain feito; Zod pendente |
-| Sem dois contatos ativos com o mesmo telefone normalizado | `ContactService` (verificação) + índice único filtrado no SQL Server (garantia) | Feito |
-| Importar CSV de forma resiliente, informando linhas inválidas | Parser próprio + relatório por linha (Application) | Pendente |
-| Exclusão lógica (soft delete) | `Contact.Delete` (`DeletedAt`) + `DELETE /api/contacts/{id}` | Feito |
-| Restaurar em até 30 dias | `Contact.Restore` / `IsRestorable` + `POST /api/contacts/{id}/restore` | Feito |
-| Expurgo após a janela, considerando a LGPD | `Contact.IsPurgeable` + `PurgeService` + job periódico (hard delete) | Feito |
-| Backend em C# .NET 8 | Camadas Domain, Application, Infrastructure, Api | Feito |
-| Frontend em Vue 3 com PrimeVue | Lista, formulário, importação, lixeira | Feito: login, contatos, importação (envio do CSV, relatório e correção linha a linha), lixeira com restauração e exclusão antecipada (só Admin, com a senha de novo) |
-| Execução com Docker Compose | API e SQL Server com um comando, mais smoke test | Feito; frontend entra quando existir |
+| Requisito | Onde é atendido | Status |
+| --- | --- | --- |
+| Contato com nome, e-mail e telefone | `Contact` (Domain), tela de Contatos | Feito |
+| Normalizar o telefone antes de persistir | `Phone` (Domain) e Zod no formulário | Feito |
+| Sem dois contatos ativos com o mesmo telefone | Conferência no `ContactService` e índice único filtrado no SQL Server | Feito |
+| Importar CSV de forma resiliente, informando linhas inválidas | Parser próprio, estado por linha, relatório com correção e tela de Importação | Feito |
+| Exclusão lógica | `Contact.Delete` (`DeletedAt`) e `DELETE /api/contacts/{id}` | Feito |
+| Restaurar em até 30 dias | `Contact.Restore`, `POST /api/contacts/{id}/restore` e tela de Lixeira | Feito |
+| Expurgo após a janela, considerando a LGPD | `PurgeService` e job diário; relatórios também expiram; exclusão antecipada com senha | Feito |
+| Backend em C# .NET 8 | Domain, Application, Infrastructure e Api | Feito |
+| Frontend em Vue 3 com PrimeVue | Login, Contatos, Importação e Lixeira | Feito |
+| Rodar com um comando | Docker Compose com banco, API, frontend e teste de fumaça | Feito |
 
 ## Suposições e interpretações
 
-O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem explícitas e discutíveis:
+O enunciado deixa alguns pontos em aberto. Prefiro deixar minhas escolhas explícitas, para que possam ser discutidas:
 
-| Ponto em aberto | Escolha | Motivo |
-|---|---|---|
-| Identidade do telefone | DDI + número nacional, só dígitos (E.164 sem `+`) | O mesmo número nacional pode existir em países diferentes |
-| Como o usuário informa o telefone | Escolhe o DDI em uma lista de países válidos e digita DDD + número com máscara | Evita assumir o país e esconder erro |
-| Lista de DDIs | Tabela de países/DDIs no banco (245 entradas), exposta pela API | Uma única fonte de verdade para front e back |
-| Regras do Brasil (+55) | DDD existente; celular com 9 dígitos após o DDD; fixo com 8 | Telefones brasileiros têm formato conhecido |
-| Outros países | Apenas dígitos e total entre 8 e 15 (limite E.164) | Sem regra por país para manter o escopo pequeno |
-| DDI repetido no número | Rejeitado, não corrigido | Adivinhar a intenção do usuário esconde erro |
-| Validação | Zod no front (UX) e validação no back (autoridade); índice único no banco (concorrência) | O frontend nunca é confiável |
-| Restauração com telefone em uso | Exige informar novo telefone (conflito 409) | Mantém a regra de unicidade entre ativos |
-| Normalização do e-mail | Remove espaços nas pontas e passa para minúsculas; valida uma só `@`, parte local (`a-z 0-9 . _ - +`, sem ponto no início/fim nem pontos seguidos, até 64) e domínio (rótulos de até 63, sem hífen nas pontas, extensão com 2+ letras), até 254 no total | Na prática todo provedor trata e-mail sem diferenciar maiúsculas; evita `Maria@X.com` e `maria@x.com` como contatos diferentes. É um subconjunto seguro da RFC 5322 |
-| Normalização do nome | Trim e espaços repetidos colapsados, **mantendo as letras como digitadas**; até 200 caracteres | Minúsculas seriam uma perda permanente (`McDonald`, `da`); o limite coincide com a coluna do banco e evita erro 500 |
-| Onde fica a regra | `EmailNormalizer` e `NameNormalizer` no Domain, usados por `Contact.Create` | Formulário, API e CSV passam todos por ali: uma regra só. O Zod do frontend a espelha para resposta imediata; a autoridade é o back |
+| Ponto em aberto | O que escolhi | Por quê |
+| --- | --- | --- |
+| Identidade do telefone | DDI + número nacional, só dígitos | O mesmo número nacional existe em países diferentes |
+| Como informar o telefone | País numa lista pesquisável e número com DDD | Não assumir o país em silêncio |
+| Lista de DDIs | Tabela de 245 países no banco, exposta pela API | Uma única fonte de verdade para frontend e backend |
+| Número com o DDI repetido (`+55 11...` com o país Brasil) | Recusado, não corrigido | Adivinhar a intenção esconde erro de digitação |
+| E-mail | Sem espaços nas pontas, minúsculo e validado por um subconjunto seguro da RFC 5322 | `Maria@X.com` e `maria@x.com` são a mesma pessoa na prática |
+| Nome | Espaços repetidos viram um só, **mantendo as letras como foram digitadas**; até 200 caracteres | Passar para minúsculas estragaria nomes como `McDonald` |
 | Janela de 30 dias | Inclusiva no 30º dia; expurgo só depois | Fronteira definida e testada |
-| Persistência | SQL Server, banco único | Índice único filtrado implementa a regra de unicidade; um banco só mantém o projeto simples |
-| Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
-| Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
-| Expurgo | Job em segundo plano (`PurgeHostedService`): roda ao subir (cobre o caso de a aplicação estar fora do ar no horário) e **todo dia às 00:00 de Brasília** (`Purge:RunAtLocalTime`, `Purge:TimeZone`; `Purge:Enabled=false` desliga). Apaga fisicamente contatos excluídos há **mais de** 30 dias e relatórios de importação vencidos | Sem esse apagamento, "excluir" seria só esconder o dado pessoal para sempre (LGPD: eliminar quando a finalidade acaba). É idempotente e não bloqueia a restauração: o expurgo só vale onde a restauração já é impossível. O log traz só contagens, nunca dados pessoais |
-| Autenticação | Usuários na tabela `Users` (nome, e-mail, papel Admin/Client), admin e cliente criados na subida, sem cadastro aberto, login que devolve JWT de 1 h. Protegidas (🔒): edição de contato, lixeira, lista de relatórios e a exclusão antecipada (só Admin). Cadastro, lista, importação, excluir e restaurar de contatos seguem abertos | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados", e dois papéis fixos para demonstrar permissões |
-| Exclusão antecipada | `POST /api/purge/selected`: usuário logado escolhe contatos da lixeira e relatórios e os apaga de vez antes dos 30 dias. Exige **token e senha de novo**, só aceita contato já excluído (ativo na lista = 422 e nada é apagado), máximo 100 itens, tudo-ou-nada. Ids que já não existem são ignorados | Apagar é irreversível; o token sozinho não basta (token roubado não esvazia a lixeira). O log registra só o login e as contagens |
-| Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
-| Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
+| Restaurar com telefone em uso | Recusado com 409 | Mantém a regra de unicidade entre ativos |
+| Banco | Só SQL Server | O índice filtrado resolve a unicidade; um banco só mantém o projeto simples |
+| Relatório de importação | Guardado só se houver erro, por 30 dias, apagando dados de cada linha corrigida | Minimização de dados pessoais (LGPD) |
+| Login e papéis | Não pedidos, mas adicionados de forma mínima, com dois usuários fixos e sem cadastro aberto | Edição e exclusão definitiva abertas a qualquer um seriam um risco |
 
-## Limitações conhecidas
+## O que ficou de fora, de propósito
 
-- `ExistsActiveWithPhoneAsync` compara `DDI + número` concatenados, o que não aproveita o índice. É aceitável na escala do desafio; o ideal é receber o `Phone` e comparar as duas colunas.
-- No .NET 8, erros de negócio tratados pelo `IExceptionHandler` (ex.: 409) aparecem nos logs como `fail: unhandled exception`, embora a resposta HTTP esteja correta. É ruído de log, não de comportamento; uma melhoria é filtrar essa categoria ou tratar esses casos antes do middleware.
-- E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
-- O expurgo apaga do banco da aplicação, mas **não** de backups do SQL Server: a retenção dos backups precisa ser compatível com a política de dados (fora do escopo deste teste).
-- O expurgo é um `DELETE` único por tabela, suficiente para este volume; com milhões de linhas valeria apagar em lotes.
-- Autenticação básica de propósito: **sem limite de tentativas de login, sem bloqueio de conta e sem troca de senha**. Só há dois papéis fixos, e o papel de um token vale até ele vencer (rebaixar um usuário não derruba o token já emitido). Em produção valeria um provedor de identidade. Também sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
-- Frontend: o token JWT fica no `sessionStorage`; um XSS poderia lê-lo (cookie `HttpOnly` com sessão no servidor seria mais robusto, mas foge do escopo). O nginx envia CSP restritiva e demais cabeçalhos básicos.
-- O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
+Prefiro declarar estas lacunas a escondê-las. Todas foram escolhas de escopo, não esquecimentos:
+
+- **Autenticação básica:** sem limite de tentativas de login, sem bloqueio de conta e sem troca de senha. O papel vale até o token vencer: rebaixar alguém não derruba um token já emitido. Em produção eu usaria um provedor de identidade.
+- **Token no `sessionStorage`:** some ao fechar a aba, mas um ataque de XSS poderia lê-lo. Um cookie `HttpOnly` com sessão no servidor seria mais robusto. O nginx envia uma CSP restritiva para reduzir esse risco.
+- **Backups:** o expurgo apaga do banco da aplicação, mas não dos backups do SQL Server. A retenção dos backups precisa seguir a mesma política, e isso fica fora do código.
+- **Volume:** o expurgo faz um `DELETE` por tabela. Para milhões de linhas valeria apagar em lotes.
+- **Restaurar trocando o telefone:** a API aceita, mas a tela ainda não oferece. Hoje a tela explica o conflito.
+- **Consulta de telefone:** a verificação de telefone em uso compara DDI e número concatenados e não aproveita o índice. Na escala do desafio não pesa; o ideal é comparar as duas colunas.
+- **Ruído de log:** no .NET 8, erros de negócio tratados (como um 409) aparecem no log como "unhandled exception", embora a resposta HTTP esteja correta.
+- **E-mails com acento** (como `ação@x.com`) são recusados, porque a regra é um subconjunto seguro da RFC 5322.
 
 ## Uso de IA
 
-A IA atuou como copiloto: gerou esqueletos (CI, modelos de issue e PR), código e casos de teste, sempre sobre decisões já tomadas. As decisões de arquitetura e de regra de negócio (identidade do telefone, unicidade em duas camadas, janela inclusiva, restauração com telefone novo, banco único, rejeição de bibliotecas pesadas) foram definidas por quem desenvolveu o projeto, e cada passo foi revisado antes do commit.
+Usei um assistente de IA (Claude Code) como copiloto durante o projeto. Ele ajudou a escrever código, testes, o CI e textos, sempre a partir de decisões que eu tomei antes: identidade do telefone, unicidade em duas camadas, janela inclusiva, banco único, papéis sem cadastro aberto, o que proteger e o que deixar de fora. Revisei cada etapa antes do commit e consigo explicar qualquer parte do código.
