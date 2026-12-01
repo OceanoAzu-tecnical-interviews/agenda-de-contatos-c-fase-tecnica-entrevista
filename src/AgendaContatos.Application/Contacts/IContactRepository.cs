@@ -34,6 +34,15 @@ public interface IContactRepository
 
     Task<IReadOnlyList<Contact>> ListActiveAsync(CancellationToken ct = default);
 
+    /// <summary>Carrega (sem rastrear) os contatos com estes ids, ativos ou excluidos. Ids inexistentes simplesmente nao voltam.</summary>
+    Task<IReadOnlyList<Contact>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>
+    /// Expurgo antecipado: apaga fisicamente, direto no banco, os contatos destes ids QUE ESTEJAM EXCLUIDOS
+    /// (contato ativo nunca e apagado por aqui). Devolve quantos apagou.
+    /// </summary>
+    Task<int> DeleteDeletedByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
     /// <summary>
     /// Expurgo: apaga fisicamente os contatos excluidos ha mais que a janela de restauracao (<c>Contact.IsPurgeable</c>).
     /// Executa direto no banco, sem carregar os dados pessoais na memoria. Devolve quantos apagou.

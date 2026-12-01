@@ -18,6 +18,9 @@ internal sealed class ImportReportRepository(AppDbContext db) : IImportReportRep
 
     public void Remove(ImportReport report) => db.ImportReports.Remove(report);
 
+    public Task<int> DeleteByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        => db.ImportReports.Where(r => ids.Contains(r.Id)).ExecuteDeleteAsync(ct);
+
     public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken ct = default)
         // Um unico DELETE no banco; as linhas saem pela cascata da chave estrangeira.
         => db.ImportReports.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct);

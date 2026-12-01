@@ -25,6 +25,7 @@ internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetai
             InvalidCredentialsException => (StatusCodes.Status401Unauthorized, "Credenciais inválidas", null),
             ImportReportNotFoundException => (StatusCodes.Status404NotFound, "Relatório de importação não encontrado", null),
             InvalidImportOperationException => (StatusCodes.Status422UnprocessableEntity, "Operação não permitida", null),
+            InvalidPurgeRequestException => (StatusCodes.Status400BadRequest, "Pedido inválido", null),
             CsvFormatException => (StatusCodes.Status400BadRequest, "Arquivo CSV inválido", null),
             _ => (0, null, null)
         };

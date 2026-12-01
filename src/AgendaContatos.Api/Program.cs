@@ -22,6 +22,7 @@ builder.Services.AddScoped<ContactService>();
 builder.Services.AddScoped<ContactImportService>();
 builder.Services.AddScoped<ImportReportService>();
 builder.Services.AddScoped<PurgeService>();
+builder.Services.AddScoped<SelectedPurgeService>();
 
 // Expurgo periodico. Desligavel (os testes de integracao desligam para nao apagar dados no meio de um teste).
 if (builder.Configuration.GetValue("Purge:Enabled", true))
@@ -111,6 +112,7 @@ app.MapContactEndpoints();
 app.MapCountryEndpoints();
 app.MapImportEndpoints();
 app.MapAuthEndpoints();
+app.MapPurgeEndpoints();
 
 app.Run();
 

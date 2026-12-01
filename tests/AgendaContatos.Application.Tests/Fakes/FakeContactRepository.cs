@@ -49,6 +49,12 @@ public sealed class FakeContactRepository : IContactRepository
         return Task.FromResult(found);
     }
 
+    public Task<IReadOnlyList<Contact>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<Contact>>(Items.Where(c => ids.Contains(c.Id)).ToList());
+
+    public Task<int> DeleteDeletedByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+        => Task.FromResult(Items.RemoveAll(c => ids.Contains(c.Id) && c.IsDeleted));
+
     public Task<int> DeletePurgeableAsync(DateTimeOffset now, CancellationToken ct = default)
         => Task.FromResult(Items.RemoveAll(c => c.IsPurgeable(now)));
 
