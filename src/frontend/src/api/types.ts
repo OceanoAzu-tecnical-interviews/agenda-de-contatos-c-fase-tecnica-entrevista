@@ -92,3 +92,9 @@ export interface ImportReportSummary {
   imported: number
   openIssues: number
 }
+
+/** Resposta de POST /api/purge/selected: quantos itens foram apagados de vez. */
+export interface PurgeResult {
+  contacts: number
+  importReports: number
+}

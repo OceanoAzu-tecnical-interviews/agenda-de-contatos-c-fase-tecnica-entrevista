@@ -18,6 +18,9 @@ interface ClientOptions {
   onUnauthorized: () => void
 }
 
+/** Titulo que a API usa para login ou senha errados (InvalidCredentialsException). */
+export const WRONG_PASSWORD_TITLE = 'Credenciais inválidas'
+
 export function createApiClient(options: ClientOptions) {
   const doFetch = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args))
 
@@ -42,9 +45,13 @@ export function createApiClient(options: ClientOptions) {
       return (response.status === 204 ? undefined : await response.json()) as T
     }
 
-    if (response.status === 401 && token) options.onUnauthorized()
+    const error = await toApiError(response)
 
-    throw await toApiError(response)
+    // 401 com token = sessao vencida ou invalida. Excecao: "Credenciais invalidas" e a senha errada numa
+    // reconfirmacao (exclusao antecipada); o token continua bom, entao nao se derruba a sessao por isso.
+    if (response.status === 401 && token && error.title !== WRONG_PASSWORD_TITLE) options.onUnauthorized()
+
+    throw error
   }
 
   return {

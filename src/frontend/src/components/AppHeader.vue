@@ -21,6 +21,7 @@ function logout() {
   <header class="bar">
     <nav class="links" aria-label="Principal">
       <RouterLink to="/">Contatos</RouterLink>
+      <RouterLink to="/lixeira">Lixeira</RouterLink>
       <RouterLink to="/importacao">Importação</RouterLink>
     </nav>
     <div class="who">

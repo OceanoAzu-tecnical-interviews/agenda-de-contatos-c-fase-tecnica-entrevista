@@ -98,4 +98,23 @@ describe('api client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
     expect(error.status).toBe(401)
   })
+
+  it('401 COM token por SENHA errada (reconfirmacao) nao derruba a sessao', async () => {
+    // O expurgo antecipado pede a senha de novo e responde 401 "Credenciais invalidas" se ela estiver errada;
+    // o token continua bom, entao deslogar o usuario por isso seria um erro.
+    const { client, onUnauthorized } = setup(
+      jsonResponse(401, { title: 'Credenciais inválidas', detail: 'Login ou senha inválidos.' }),
+      'abc',
+    )
+    const error = await failure(client.post('/api/purge/selected', {}))
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(error.status).toBe(401)
+    expect(error.title).toBe('Credenciais inválidas')
+  })
+
+  it('401 COM token e sem corpo (token vencido, resposta do JWT Bearer) derruba a sessao', async () => {
+    const { client, onUnauthorized } = setup(jsonResponse(401), 'abc')
+    await client.get('/api/contacts/trash').catch(() => {})
+    expect(onUnauthorized).toHaveBeenCalledOnce()
+  })
 })
