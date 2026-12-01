@@ -14,6 +14,7 @@ vi.mock('@/api/auth', () => ({
     loginMock.calls.push(args)
     return loginMock.impl(...args)
   },
+  me: async () => ({ login: 'admin', name: 'Administrador', role: 'Admin' }),
 }))
 
 async function mountLogin() {
