@@ -1,5 +1,6 @@
 import Aura from '@primeuix/themes/aura'
 import 'primeicons/primeicons.css'
+import './style.css'
 import { createPinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import ToastService from 'primevue/toastservice'
@@ -8,6 +9,7 @@ import { configureApi } from '@/api/client'
 import { createAppRouter } from '@/router'
 import { useSessionStore } from '@/stores/session'
 import App from './App.vue'
+import { ptBR } from './locale-ptbr'
 
 const app = createApp(App)
 const pinia = createPinia()
@@ -26,6 +28,6 @@ configureApi({
 })
 
 app.use(router)
-app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: 'system' } } })
+app.use(PrimeVue, { locale: ptBR, theme: { preset: Aura, options: { darkModeSelector: 'system' } } })
 app.use(ToastService)
 app.mount('#app')

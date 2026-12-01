@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
-import HomeView from '@/views/HomeView.vue'
+import ContactsView from '@/views/ContactsView.vue'
 import LoginView from '@/views/LoginView.vue'
 
 /** So aceita caminho interno ("/algo"); "//host" e "https://..." viram nada (evita open redirect). */
@@ -13,7 +13,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     history,
     routes: [
       { path: '/login', name: 'login', component: LoginView, meta: { public: true } },
-      { path: '/', name: 'home', component: HomeView },
+      { path: '/', name: 'home', component: ContactsView },
       { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },
     ],
   })

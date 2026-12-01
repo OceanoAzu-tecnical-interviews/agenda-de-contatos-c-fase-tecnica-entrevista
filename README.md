@@ -161,7 +161,9 @@ npm run typecheck
 npm run build
 ```
 
-Nesta etapa: login (JWT), guarda de rotas e cliente HTTP que traduz o `ProblemDetails` da API. As telas de contatos, importação e lixeira entram nas próximas PRs. O token fica no `sessionStorage` (some ao fechar a aba) e a sessão cai sozinha quando ele vence.
+Telas até aqui: login (JWT), guarda de rotas e **contatos** (lista com busca local, ordenação e paginação; cadastro e edição em diálogo; exclusão com confirmação). O cliente HTTP traduz o `ProblemDetails` da API para mensagem por campo. Importação e lixeira entram nas próximas PRs.
+
+**Validação no formulário (Zod/TypeScript):** espelha as regras do backend (nome, e-mail, DDD brasileiro, 9º dígito, 8 a 15 dígitos fora do Brasil, DDI existente em `/api/countries`) só para resposta rápida; a API valida de novo e é a autoridade. Se o servidor recusar (ex.: telefone já cadastrado, 409), o erro aparece no campo certo. A busca ignora acento, caixa e formatação do telefone. O token fica no `sessionStorage` (some ao fechar a aba) e a sessão cai sozinha quando ele vence.
 
 ### Rodar a API sem Compose (desenvolvimento)
 
@@ -224,7 +226,7 @@ O GitHub Actions (`.github/workflows/ci.yml`) roda em todo pull request e em pus
 | `xunit` | Testes | Testes unitários e de integração |
 | `Microsoft.AspNetCore.Mvc.Testing` | Api.Tests | Sobe a API inteira nos testes de ponta a ponta |
 | `Testcontainers.MsSql` | Infrastructure.Tests, Api.Tests | SQL Server real nos testes, sem script manual |
-| `Zod` | Frontend | Validação do formulário no navegador, espelhando as regras do backend |
+| `Zod` | Frontend | Validação do formulário de login no navegador (limites do backend); as regras do contato ficaram em TypeScript puro, porque são regras de caractere a caractere (e-mail, DDD) que um schema declarativo deixaria mais confusas |
 | `vue-router`, `pinia` | Frontend | Rotas com guarda de login; sessão (token) num store só |
 | `vitest`, `@vue/test-utils` | Frontend | Testes do cliente HTTP, da sessão, do roteador e da tela de login |
 
