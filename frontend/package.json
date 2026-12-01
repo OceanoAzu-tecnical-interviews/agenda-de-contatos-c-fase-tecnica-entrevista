@@ -1,0 +1,35 @@
+{
+  "name": "agenda-contatos-web",
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "type": "module",
+  "dependencies": {
+    "@primeuix/themes": "^3.1.1",
+    "pinia": "^3.0.4",
+    "primeicons": "^8.1.0",
+    "primevue": "^4.5.5",
+    "vue": "^3.5.46",
+    "vue-router": "^4.6.5",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^29.1.1",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.3.14"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}
