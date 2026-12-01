@@ -33,10 +33,11 @@ describe('cabecalho', () => {
     expect(wrapper.find('[data-testid="user-role"]').text()).toBe('Cliente')
   })
 
-  it('tem os links de Contatos e Importacao e o botao Sair', () => {
+  it('tem os links de Contatos, Lixeira e Importacao e o botao Sair', () => {
     const wrapper = mountHeader({ name: 'Cliente Demo', role: 'Client' })
 
     expect(wrapper.find('a[href="/"]').text()).toContain('Contatos')
+    expect(wrapper.find('a[href="/lixeira"]').text()).toContain('Lixeira')
     expect(wrapper.find('a[href="/importacao"]').text()).toContain('Importação')
     expect(wrapper.find('[data-testid="logout"]').exists()).toBe(true)
   })

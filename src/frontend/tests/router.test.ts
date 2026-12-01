@@ -59,3 +59,16 @@ describe('guarda de rotas', () => {
     expect(router.currentRoute.value.name).toBe('home')
   })
 })
+
+describe('rota da lixeira', () => {
+  it('/lixeira exige login e, logado, abre a lixeira', async () => {
+    const anon = setup(false)
+    await anon.push('/lixeira')
+    expect(anon.currentRoute.value.name).toBe('login')
+    expect(anon.currentRoute.value.query.redirect).toBe('/lixeira')
+
+    const router = setup(true)
+    await router.push('/lixeira')
+    expect(router.currentRoute.value.name).toBe('trash')
+  })
+})
