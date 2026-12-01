@@ -1,5 +1,7 @@
+using AgendaContatos.Application.Auth;
 using AgendaContatos.Application.Contacts;
 using AgendaContatos.Application.Import;
+using AgendaContatos.Infrastructure.Auth;
 using AgendaContatos.Infrastructure.Persistence;
 using AgendaContatos.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +23,8 @@ public static class DependencyInjection
         services.AddScoped<IContactRepository, ContactRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();
         services.AddScoped<IImportReportRepository, ImportReportRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         return services;
     }
 }

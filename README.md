@@ -58,6 +58,8 @@ A dependência sempre aponta para dentro: o `Domain` não conhece banco, HTTP ne
 | `GET /api/imports/{id}` | Relatório de erros da importação, com dicas por campo | 200, 404 |
 | `PUT /api/imports/{id}/issues/{issueId}` | Corrige a linha inteira e a transforma em contato | 200, 400, 404, 409, 422 |
 | `DELETE /api/imports/{id}` | Descarta o relatório | 204, 404 |
+| `POST /api/auth/login` | Troca login e senha por um token JWT (1 h) | 200, 401 |
+| `GET /api/auth/me` | Quem sou eu (exige token) | 200, 401 |
 
 Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o campo do formulário:
 
@@ -75,6 +77,15 @@ Erros seguem ProblemDetails (RFC 7807), com a extensão `field` indicando o camp
 | Arquivo acima de 2 MB | 413 |
 | Relatório ou linha inexistente, ou relatório com mais de 30 dias | 404 |
 | Corrigir uma linha que já foi resolvida | 422 |
+
+### Autenticação
+
+Login e senha ficam na tabela `Users` do mesmo SQL Server. **Não há cadastro aberto**: o administrador é criado na subida a partir de `AUTH_ADMIN_LOGIN` e `AUTH_ADMIN_PASSWORD` (veja `.env-local-examples`). Os valores padrão do Compose (`admin` / `Dev_Only_Admin_Passw0rd!`) são **só de demonstração**.
+
+- A senha vira hash **PBKDF2-HMAC-SHA256** (600.000 iterações, sal aleatório, custo gravado no próprio hash). Nunca é guardada nem logada. Tamanho: 8 a 128 caracteres.
+- `POST /api/auth/login` devolve `{ token, expiresAt }`. O token é um JWT assinado com `AUTH_JWT_KEY` (mínimo 32 caracteres; sem ela a API **não sobe**) e vale 1 hora. Mande-o em `Authorization: Bearer <token>`. No Swagger, use o botão *Authorize*.
+- Login inexistente e senha errada dão o **mesmo 401 com a mesma mensagem**, e o servidor gasta o mesmo trabalho nos dois casos, para a resposta não revelar quais logins existem.
+- O admin só é criado se o login ainda não existir: trocar `AUTH_ADMIN_PASSWORD` depois **não** muda a senha de quem já existe.
 
 ### Importação CSV
 
@@ -246,6 +257,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 | Relatório de importação com erros | Guardado só quando há linha com erro, por **30 dias**; cada linha resolvida tem os dados pessoais apagados na hora; descartar apaga o relatório inteiro | O relatório guarda dados de quem **não** virou contato; reter sem finalidade contraria a minimização da LGPD. 30 dias acompanha a janela de restauração |
 | Correção na tela de relatório | Linha inteira editável (nome, e-mail, DDI, telefone) para linhas inválidas e em conflito; passa pelas mesmas regras do cadastro e grava contato e resolução na mesma transação | Uma linha corrigida não pode escapar das regras de um contato comum |
 | Expurgo | Job em segundo plano (`PurgeHostedService`): roda ao subir (cobre o caso de a aplicação estar fora do ar no horário) e **todo dia às 00:00 de Brasília** (`Purge:RunAtLocalTime`, `Purge:TimeZone`; `Purge:Enabled=false` desliga). Apaga fisicamente contatos excluídos há **mais de** 30 dias e relatórios de importação vencidos | Sem esse apagamento, "excluir" seria só esconder o dado pessoal para sempre (LGPD: eliminar quando a finalidade acaba). É idempotente e não bloqueia a restauração: o expurgo só vale onde a restauração já é impossível. O log traz só contagens, nunca dados pessoais |
+| Autenticação | Usuários na tabela `Users`, admin criado na subida, login que devolve JWT de 1 h. As rotas que alteram dados fora da regra normal (edição e exclusão antecipada) serão as protegidas | O enunciado não pede, mas expurgo e edição abertos a qualquer um seriam um risco. Sem cadastro aberto: "só usuários cadastrados" |
 | Auditoria anônima do expurgo | Fora do escopo inicial; só se sobrar tempo | O enunciado pede apenas o expurgo |
 | Bibliotecas | Sem libs de telefone ou CSV; Zod no front; xUnit nos testes | Regras pequenas que dá para explicar linha a linha |
 
@@ -256,7 +268,7 @@ O enunciado deixa pontos em aberto. Estas foram as escolhas feitas, para ficarem
 - E-mails com caracteres não-ASCII (internacionalizados, como `ação@x.com`) são rejeitados: a regra é um subconjunto deliberadamente seguro da RFC 5322.
 - O expurgo apaga do banco da aplicação, mas **não** de backups do SQL Server: a retenção dos backups precisa ser compatível com a política de dados (fora do escopo deste teste).
 - O expurgo é um `DELETE` único por tabela, suficiente para este volume; com milhões de linhas valeria apagar em lotes.
-- Sem autenticação e sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
+- Autenticação básica de propósito: **sem limite de tentativas de login nem bloqueio de conta, sem troca de senha e sem papéis** (todo usuário logado pode tudo). Em produção valeria um provedor de identidade. Também sem filas assíncronas: ficaram fora do escopo para priorizar a clareza das regras centrais.
 - O DDI `1` é compartilhado por vários países; a tabela de países usa o ISO como chave e só o DDI é persistido no contato.
 
 ## Uso de IA
